@@ -1,0 +1,12 @@
+# secrets
+.env
+.mcp.json
+# real dashboard models, queries and data
+backups/
+staging/
+samples*.json
+!examples/samples.example.json
+*.png
+!assets/*.png
+*.log
+__pycache__/

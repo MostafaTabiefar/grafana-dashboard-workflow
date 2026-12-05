@@ -1,0 +1,8 @@
+{
+  "panels": { "3": ["trend"], "5": ["by_channel"], "2": ["kpi"] },
+  "samples": {
+    "trend":      { "Hour": [0, 1, 2, 3], "Actual": [120, 95, null, null], "Target": [110, 100, 90, 85], "Ach Label": ["until 02:00", "", "", ""] },
+    "by_channel": { "Channel": ["Web", "App", "Partner"], "Orders": [540, 1210, 75] },
+    "kpi":        { "orders": ["1,825"], "revenue": ["12.4"], "aov": ["6,795"] }
+  }
+}

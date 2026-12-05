@@ -1,0 +1,23 @@
+# GitHub Pages settings. Used only when Pages is turned on for this repository
+# (Settings -> Pages -> Deploy from branch: main, / (root)).
+title: Grafana Dashboard Workflow
+tagline: "Safe Edits to Live Dashboards"   # short <title> suffix on the home page
+description: >-
+  Safe dashboards-as-code workflow for live Grafana dashboards: validate every
+  SQL query through /api/ds/query, test ECharts and Business Text panel
+  JavaScript on empty data, stage a preview copy and promote it with a version
+  guard. Includes a Claude Code skill for AI agents.
+lang: en
+defaults:
+  - scope:
+      path: ""
+    values:
+      image: /assets/social-preview.png   # og:image / twitter:image for every page
+include:
+  - .claude   # publish the Claude Code skill page too (Jekyll skips dot folders by default)
+theme: jekyll-theme-cayman
+plugins:
+  - jekyll-seo-tag
+  - jekyll-sitemap
+kramdown:
+  parse_block_html: true   # render Markdown inside the centered <div> blocks of the READMEs

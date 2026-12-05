@@ -1,0 +1,9 @@
+{
+  "from": "now/d",
+  "to": "now",
+  "cases": {
+    "today / all": { "report_date": "today", "region": "0", "channel": "'web','app'" },
+    "past day":    { "report_date": "2026-01-15", "region": "0", "channel": "'web','app'" },
+    "one region":  { "report_date": "today", "region": "'3'", "channel": "'web'" }
+  }
+}

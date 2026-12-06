@@ -1,0 +1,13 @@
+{
+  "dashboard": {
+    "id": 1, "uid": "demo-orders", "version": 7, "title": "Synthetic orders", "schemaVersion": 39, "timezone": "utc",
+    "panels": [
+      { "id": 2, "type": "stat", "title": "Orders", "fieldConfig": { "defaults": { "unit": "short" } }, "targets": [] },
+      { "id": 10, "type": "row", "title": "Trend", "collapsed": true, "panels": [
+        { "id": 3, "type": "volkovlabs-echarts-panel", "title": "Hourly actual", "targets": [], "options": {
+          "getOption": "const fields = context.panel.data.series[0]?.fields || []; const get = name => fields.find(f => f.name === name)?.values || []; if (!get('Hour').length) return { title: { text: 'No data' }, series: [] }; return { xAxis: { type: 'category', data: get('Hour') }, yAxis: { type: 'value' }, series: [{ name: 'Actual', type: 'line', data: get('Actual') }] };"
+        } }
+      ] }
+    ], "templating": { "list": [] }
+  }, "meta": { "folderUid": "demo-folder" }
+}

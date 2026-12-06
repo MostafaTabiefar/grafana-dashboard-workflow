@@ -3,18 +3,20 @@
 title: Grafana Dashboard Workflow
 tagline: "Safe Edits to Live Dashboards"   # short <title> suffix on the home page
 description: >-
-  Safe dashboards-as-code workflow for live Grafana dashboards: validate every
-  SQL query through /api/ds/query, test ECharts and Business Text panel
-  JavaScript on empty data, stage a preview copy and promote it with a version
-  guard. Includes a Claude Code skill for AI agents.
+  Safe dashboards-as-code workflow for live Grafana dashboards, from scripts or
+  any AI agent (Claude Code, OpenAI Codex / ChatGPT, Gemini, Cursor, Copilot):
+  test ECharts and Business Text panel JavaScript on empty data, validate every
+  SQL query through /api/ds/query, stage a preview copy and promote it with a
+  version guard.
 lang: en
 defaults:
   - scope:
       path: ""
     values:
       image: /assets/social-preview.png   # og:image / twitter:image for every page
-include:
-  - .claude   # publish the Claude Code skill page too (Jekyll skips dot folders by default)
+include:     # Jekyll skips dot folders by default; publish the skill pages too
+  - .claude
+  - .agents
 theme: jekyll-theme-cayman
 plugins:
   - jekyll-seo-tag

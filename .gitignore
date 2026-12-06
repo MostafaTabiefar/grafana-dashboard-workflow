@@ -1,12 +1,18 @@
 # secrets
 .env
+.env.*
+!.env.example
 .mcp.json
-# real dashboard models, queries and data
+# real dashboard models, queries, samples and screenshots
+work/
 backups/
 staging/
-samples*.json
-!examples/samples.example.json
+screenshots/
 *.png
 !assets/*.png
-*.log
+# build and tool output
+node_modules/
 __pycache__/
+*.log
+*.zip
+*.tmp

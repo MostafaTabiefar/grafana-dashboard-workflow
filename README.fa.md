@@ -4,17 +4,17 @@
 
 # ورک‌فلوی امن ویرایش داشبورد Grafana
 
-**داشبوردهای لایو Grafana را با اسکریپت یا ایجنت هوش مصنوعی ویرایش کنید، بدون اینکه خراب شوند: همه‌ی کوئری‌های SQL اعتبارسنجی می‌شوند، کد JavaScript پنل‌ها روی داده‌ی خالی تست می‌شود، یک نسخه‌ی `[PREVIEW]` ساخته می‌شود و فقط بعد از تأیید انسانی روی داشبورد اصلی می‌رود.**
+**داشبوردهای لایو Grafana را با اسکریپت یا هر ایجنت هوش مصنوعی ویرایش کنید، بدون اینکه خراب شوند: کد JavaScript پنل‌ها روی داده‌ی خالی تست می‌شود، همه‌ی کوئری‌های SQL اعتبارسنجی می‌شوند، یک نسخه‌ی `[PREVIEW]` ساخته می‌شود و فقط بعد از تأیید انسانی روی داشبورد اصلی می‌رود.**
 
 [![Grafana](https://img.shields.io/badge/Grafana-HTTP%20API-F46800?logo=grafana&logoColor=white)](https://grafana.com/docs/grafana/latest/developers/http_api/dashboard/)
-[![Python](https://img.shields.io/badge/Python-3.9%2B%20stdlib-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-22%2B-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-[![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
+[![Node.js](https://img.shields.io/badge/Node.js-22%2B%2C%20no%20dependencies-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![AGENTS.md](https://img.shields.io/badge/AGENTS.md-Claude%20%C2%B7%20Codex%20%C2%B7%20Gemini%20%C2%B7%20Cursor%20%C2%B7%20Copilot-6E56CF)](docs/working-with-ai.md)
+[![Tests](https://img.shields.io/badge/tests-21%20passing-2EA44F)](tests/workflow.test.mjs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [English](README.md) · **فارسی**
 
-<img src="assets/social-preview.png" alt="ورک‌فلوی داشبورد Grafana: اسکریپت تغییر، اعتبارسنجی SQL، چک کد پنل‌ها، ساخت داشبورد Preview، تأیید انسانی و Promote با کنترل نسخه" width="900">
+<img src="assets/social-preview.png" alt="ورک‌فلوی داشبورد Grafana: ساخت نسخه‌ی کاندید، چک کد پنل‌ها و SQL، ساخت داشبورد Preview، تأیید انسانی و Promote با کنترل نسخه" width="900">
 
 </div>
 
@@ -27,109 +27,118 @@
 <div dir="ltr">
 
 ```
-change script ──► validate SQL ──► check panel JS ──► stage to [PREVIEW] ──► human looks ──► promote | discard
-                  (/api/ds/query)   (offline, real +    (separate uid,                        (version guard,
-                                     empty data)          diff printed)                         backup first)
+fetch/export ─► edit a copy ─► prepare ─► check ─────────► stage [PREVIEW] ─► human review ─► promote --approved
+                                (local)    (panel JS on      (unique uid,                       (version guard,
+                                            empty data +      hash-bound)                        backup first)
+                                            SQL cases)
 ```
 
 </div>
 
-هیچ تغییری مستقیم روی داشبورد لایو ذخیره نمی‌شود. اگر بعد از Stage کردن، کس دیگری داشبورد لایو را ذخیره کرده باشد، `promote` اجرا نمی‌شود تا تغییرات او از بین نرود.
+هیچ تغییری مستقیم روی داشبورد لایو ذخیره نمی‌شود. اگر بعد از آماده‌سازی، داشبورد لایو، فولدرش، نسخه‌ی Preview یا سرور Grafana تغییر کرده باشد، `promote` اجرا نمی‌شود تا تغییرات کسی از بین نرود.
 
 ## امکانات
 
 | | امکان | توضیح |
 |---|---|---|
-| 🧪 | **اعتبارسنجی SQL** | همه‌ی کوئری‌های پنل‌ها را برای چند حالت متغیر (امروز، یک روز گذشته، یک فیلتر محدود) از طریق `/api/ds/query` اجرا می‌کند و خطا، زمان اجرا و تعداد ردیف را گزارش می‌دهد |
-| 🧩 | **چک آفلاین کد پنل‌ها** | کد `getOption` در Apache ECharts و `afterRender` در Business Text را روی داده‌ی نمونه **و روی داده‌ی خالی** اجرا می‌کند و خطا، `undefined` و `NaN` در لیبل‌ها و فیلدهایی را که کوئری برنمی‌گرداند پیدا می‌کند |
-| 👀 | **داشبورد Preview** | نسخه‌ی جدید را روی یک داشبورد جدا با عنوان `[PREVIEW]` می‌فرستد و تفاوت پنل‌ها، کوئری‌ها، تنظیمات و متغیرها را چاپ می‌کند |
-| 🔒 | **کنترل نسخه** | `promote` اول از داشبورد لایو بکاپ می‌گیرد و اگر کسی بعد از Stage آن را ذخیره کرده باشد متوقف می‌شود |
-| 📸 | **اسکرین‌شات Headless** | با Chrome محلی و پروتکل DevTools از داشبورد عکس می‌گیرد، بدون هیچ پکیج npm |
-| 🤖 | **آماده برای ایجنت هوش مصنوعی** | یک Skill برای Claude Code که ایجنت را مجبور می‌کند همین چرخه را دنبال کند |
+| 🤖 | **سازگار با همه‌ی ابزارهای هوش مصنوعی** | یک فایل [`AGENTS.md`](AGENTS.md) برای Claude Code، OpenAI Codex / ChatGPT، Gemini CLI، Cursor و GitHub Copilot، به‌علاوه‌ی یک فایل یکپارچه برای اپ‌های چت |
+| 📄 | **حالت فقط فایل** | ویرایش JSON خروجی داشبورد بدون دسترسی به سرور، اجرای چک‌های محلی و تحویل JSON قابل import |
+| 🧩 | **چک آفلاین کد پنل‌ها** | کد `getOption` در Apache ECharts و `afterRender` در Business Text را روی داده‌ی نمونه، داده‌ی بدون ردیف و بدون فریم اجرا می‌کند (پنل‌های داخل Row هم چک می‌شوند) |
+| 🧪 | **اعتبارسنجی SQL** | همه‌ی کوئری‌ها را برای چند حالت دقیق متغیر از طریق `/api/ds/query` اجرا می‌کند و زمان و تعداد ردیف را گزارش می‌دهد، بدون چاپ مقدار داده‌ها |
+| 👀 | **Preview وابسته به Hash** | یک داشبورد `[PREVIEW]` با uid یکتا می‌سازد که به سرور، Organization، نسخه‌ی پایه و Hash کاندید گره خورده است و تفاوت‌ها را چاپ می‌کند |
+| 🔒 | **کنترل نسخه** | `promote --approved` لایو و Preview را دوباره چک می‌کند، از لایو بکاپ می‌گیرد و با `overwrite: false` ذخیره می‌کند |
+| 📸 | **اسکرین‌شات Headless** | با Chrome محلی و پروتکل DevTools از داشبورد عکس می‌گیرد |
 
-## ابزارها
-
-| فایل | کاربرد |
-|---|---|
-| [`tools/grafana_api.py`](tools/grafana_api.py) | کلاینت ساده‌ی API فقط با کتابخانه‌ی استاندارد پایتون: `api()`، `get_dashboard()`، `run_sql()` |
-| [`tools/preview.py`](tools/preview.py) | تابع `stage(dash, note)` برای اسکریپت‌ها و دستورهای `status`، `promote` و `discard` |
-| [`tools/validate_sql.py`](tools/validate_sql.py) | اجرای همه‌ی `rawSql`ها برای چند حالت متغیر و گزارش خطا، زمان و تعداد ردیف |
-| [`tools/check_panels.mjs`](tools/check_panels.mjs) | اجرای آفلاین کد پنل‌های ECharts و Business Text روی داده‌ی نمونه و داده‌ی خالی |
-| [`tools/screenshot.mjs`](tools/screenshot.mjs) | اسکرین‌شات داشبورد با Chrome در حالت Headless، با امکان دیباگ شبکه و خطاهای JS |
-
-## شروع سریع
+## شروع سریع: تمرین آفلاین
 
 <div dir="ltr">
 
 ```bash
 cd grafana-dashboard-workflow   # after cloning this repository
-cp .env.example .env      # fill GRAFANA_URL, GRAFANA_TOKEN, DASHBOARD_UID
+node tools/workflow.mjs inspect examples/dashboard.example.json
+node tools/workflow.mjs prepare examples/dashboard.example.json examples/edited.example.json "Demo: short unit"
+node tools/workflow.mjs check examples/samples.example.json --offline
+node tools/workflow.mjs status
+node tools/export_candidate.mjs work/candidate.json work/dashboard.import.json
 ```
 
 </div>
 
-توکن باید از نوع **Service Account** باشد. برای `validate_sql`، `check_panels` و `screenshot` نقش **Viewer** کافی است و نقش **Editor** را فقط روی فولدرهایی بدهید که در آن‌ها Stage و Promote می‌کنید.
+تنها پیش‌نیاز **Node.js 22 یا جدیدتر** است و هیچ پکیجی لازم نیست. نمونه‌ها ساختگی‌اند. فایل‌های خصوصی (`work/`، `backups/` و `.env`) در gitignore هستند.
 
-پیش‌نیازها: Python 3.9 به بالا (فقط کتابخانه‌ی استاندارد) و Node 22 به بالا برای ابزارهای `.mjs`.
-
-## یک اسکریپت تغییر
+## کار با سرور
 
 <div dir="ltr">
 
-```python
-# tools/my_change.py
-import copy
-from grafana_api import get_dashboard
-from preview import stage, UID
-
-live = get_dashboard(UID)["dashboard"]
-dash = copy.deepcopy(live)
-for p in dash["panels"]:
-    if p["title"] == "Orders by hour":
-        p["fieldConfig"]["defaults"]["unit"] = "short"
-stage(dash, "Orders by hour: short unit")
-```
-
 ```bash
-python tools/my_change.py                               # pushes [PREVIEW] and prints the link and the diff
-python tools/validate_sql.py staging/candidate.json cases.json
-node tools/check_panels.mjs staging/candidate.json samples.json
-python tools/preview.py promote                         # or: discard
+cp .env.example .env                                         # GRAFANA_URL, GRAFANA_TOKEN (service account)
+node tools/workflow.mjs fetch my-dashboard-uid               # read-only -> work/base.json
+cp work/base.json work/edited.json                           # edit the copy (by hand, script or AI agent)
+node tools/workflow.mjs prepare work/base.json work/edited.json "Orders by hour: short unit"
+node tools/workflow.mjs check work/samples.json --cases work/cases.json
+node tools/workflow.mjs stage                                # prints the preview URL and the diff
+node tools/workflow.mjs promote --approved                   # after a human approved that preview; or: discard
 ```
 
 </div>
 
-نمونه‌ی ورودی‌ها: [`examples/cases.example.json`](examples/cases.example.json) (حالت‌های متغیر برای اعتبارسنجی SQL) و [`examples/samples.example.json`](examples/samples.example.json) (داده‌ی ساختگی برای چک کد پنل‌ها).
+توکن باید از نوع **Service Account** باشد. برای خواندن و اعتبارسنجی کوئری‌ها دسترسی Viewer کافی است؛ برای Stage به دسترسی نوشتن روی فولدر Preview و برای Promote به دسترسی نوشتن روی داشبورد لایو نیاز است. دسترسی‌ها و بازیابی خطاها در [connected-workflow](docs/connected-workflow.md) و قالب نمونه‌ها و حالت‌های SQL در [validation](docs/validation.md) آمده است.
+
+## استفاده با ابزارهای هوش مصنوعی
+
+| ابزار | چه فایلی را می‌خواند |
+|---|---|
+| Claude Code | `CLAUDE.md` ← `AGENTS.md` و Skill در `.claude/skills/` |
+| OpenAI Codex | `AGENTS.md` و Skill در `.agents/skills/` |
+| Gemini CLI | `GEMINI.md` ← `AGENTS.md` |
+| Cursor | `.cursor/rules/` ← `AGENTS.md` |
+| GitHub Copilot | `.github/copilot-instructions.md` ← `AGENTS.md` |
+| ChatGPT، Claude.ai، اپ Gemini، API و مدل‌های محلی | `ai/context-lite.md` یا `ai/context-full.md` به‌صورت فایل پیوست یا System Prompt |
+
+همه‌ی ابزارها قانون‌های یکسانی می‌گیرند: هیچ‌وقت مستقیم روی لایو ننویس، اعتبارسنجی کن، Stage کن، منتظر تأیید بمان و بعد Promote کن. راه‌اندازی هر ابزار و نمونه‌ی درخواست در [working-with-ai](docs/working-with-ai.md) آمده است.
+
+### نمونه‌ی درخواست برای ChatGPT یا اپ‌های چت دیگر
+
+فایل `ai/context-full.md` را همراه export داشبورد (بدون اطلاعات محرمانه) پیوست کنید و بنویسید:
+
+<div dir="ltr">
+
+```text
+این فایل دستورالعمل ورک‌فلوی داشبورد Grafana من است. از بخش AGENTS.md آن پیروی کن.
+تغییر را روی یک کپی از export پیوست‌شده انجام بده، هر چکی که می‌توانی اجرا کن و هر چک
+اجرانشده را pending بنویس. JSON ویرایش‌شده و فرمان‌های دقیق اجرای محلی را بده.
+تغییر موردنظر: [توضیح تغییر]
+```
+
+</div>
+
+اپ چت به Grafana شما دسترسی ندارد. `check`، `stage` و `promote` را خودتان روی سیستمی که `.env` دارد اجرا کنید. توکن یا فایل `.env` را هیچ‌وقت داخل چت نفرستید.
 
 ## قانون‌های امنیت
 
-- **هیچ‌وقت مستقیم روی داشبورد لایو ذخیره نکنید.** Stage کنید، لینک Preview را بفرستید، منتظر تأیید بمانید و بعد Promote کنید.
-- **SQL را برای بیش از یک حالت تست کنید:** امروز، یک روز گذشته و یک فیلتر محدود. خیلی از باگ‌ها فقط با فیلتر یا روی روزهای بسته‌شده دیده می‌شوند.
+- **هیچ‌وقت مستقیم روی داشبورد لایو ذخیره نکنید.** آماده کنید، چک کنید، Stage کنید، لینک Preview را بفرستید، منتظر تأیید بمانید و بعد Promote کنید.
+- **SQL را برای بیش از یک حالت تست کنید:** یک دوره‌ی باز، یک دوره‌ی بسته‌شده و یک فیلتر محدود.
 - **کد پنل‌ها را روی داده‌ی خالی تست کنید.** شروع روز جدید، فیلتر خالی یا کوئری کند همه داده‌ی خالی برمی‌گردانند.
-- توکن را فقط در فایل `.env` نگه دارید که در gitignore است؛ نه در کد، نه در فایل‌های تنظیمات MCP که کامیت می‌شوند و نه در اسکرین‌شات.
-- پوشه‌های `backups/` و `staging/` حاوی JSON واقعی داشبورد، کوئری‌ها و نام کاربرها هستند و به همین دلیل در gitignore قرار دارند.
-
-## استفاده با Claude Code و ایجنت‌های دیگر
-
-فایل [`SKILL.md`](.claude/skills/grafana-dashboard-workflow/SKILL.md) باعث می‌شود Claude دقیقاً همین چرخه را دنبال کند: هیچ‌وقت مستقیم روی لایو ننویسد، اعتبارسنجی و چک کند، Stage کند، منتظر تأیید بماند و بعد Promote کند. آن را کنار Skillهای رسمی Grafana و سرور MCP گرافانا (در حالت فقط‌خواندنی) استفاده کنید؛ [منابع](docs/references.md) را ببینید.
+- **هیچ‌وقت از یک محافظ عبور نکنید.** اگر لایو تغییر کرده، دوباره Fetch کنید، تغییر را دوباره اعمال کنید و دوباره چک کنید.
+- توکن را فقط در `.env` نگه دارید. پوشه‌های `work/` و `backups/` حاوی JSON واقعی داشبورد هستند و در gitignore قرار دارند.
 
 ## سؤال‌های متداول
 
-### با کدام نسخه‌های Grafana و کدام دیتاسورس‌ها کار می‌کند؟
+### با کدام ابزارهای هوش مصنوعی کار می‌کند؟
 
-با هر نسخه‌ای که API داشبورد (`/api/dashboards/uid` و `/api/dashboards/db`) و `/api/ds/query` را داشته باشد، یعنی Grafana 8 به بعد. اعتبارسنجی SQL با دیتاسورس‌هایی کار می‌کند که از `rawSql` استفاده می‌کنند: SQL Server، PostgreSQL و MySQL. Stage و Promote با هر دیتاسورسی کار می‌کنند.
+با هر ابزاری که `AGENTS.md` را بخواند: OpenAI Codex، GitHub Copilot، Cursor، Gemini CLI (از طریق `GEMINI.md`) و Claude Code (از طریق `CLAUDE.md`). Claude Code و Codex یک Skill هم دارند. اپ‌های چت مثل ChatGPT، Claude.ai و Gemini همین دستورالعمل‌ها را به‌صورت یک فایل پیوست می‌گیرند.
+
+### با کدام نسخه‌های Grafana کار می‌کند؟
+
+با نسخه‌هایی که مدل کلاسیک داشبورد را از طریق `/api/dashboards/uid` و `/api/dashboards/db` و همچنین `/api/ds/query` ارائه می‌کنند. داشبوردهای Schema v2 و API جدید `/apis/` فعلاً پشتیبانی نمی‌شوند. اعتبارسنجی SQL برای دیتاسورس‌هایی است که از `rawSql` استفاده می‌کنند: SQL Server، PostgreSQL و MySQL.
 
 ### چه فرقی با سرور MCP گرافانا دارد؟
 
-[سرور MCP گرافانا](https://github.com/grafana/mcp-grafana) به ایجنت اجازه می‌دهد Grafana را بخواند و کوئری بزند. این ریپو محافظ‌های لازم برای **نوشتن** را اضافه می‌کند: نسخه‌ی Preview، تأیید انسانی و کنترل نسخه قبل از رسیدن هر تغییر به داشبورد لایو. سرور MCP را با `--disable-write` اجرا کنید و همه‌ی تغییرات را از مسیر `stage()` و `promote` بفرستید.
+[سرور MCP گرافانا](https://github.com/grafana/mcp-grafana) به ایجنت اجازه می‌دهد Grafana را بخواند و کوئری بزند. این ریپو محافظ‌های لازم برای **نوشتن** را اضافه می‌کند: نسخه‌ی Preview، تأیید انسانی و کنترل نسخه. سرور MCP را با `--disable-write` اجرا کنید و همه‌ی تغییرات را از مسیر `tools/workflow.mjs` بفرستید.
 
 ### اگر وقتی تغییر من Stage شده کسی داشبورد را ویرایش کند چه می‌شود؟
 
-`promote` نسخه‌ی فعلی داشبورد لایو را با نسخه‌ای که از آن Stage کرده‌اید مقایسه می‌کند. اگر فرق داشته باشند، متوقف می‌شود و نام آخرین ذخیره‌کننده را نشان می‌دهد. اسکریپت تغییر را روی نسخه‌ی جدید دوباره اجرا کنید.
-
-### به Provisioning، Terraform یا Grizzly نیاز دارم؟
-
-نه. آن ابزارها داشبوردها را از روی فایل‌های داخل ریپو مدیریت می‌کنند. این ورک‌فلو برای تیم‌هایی است که داشبوردها را در محیط Grafana ویرایش می‌کنند و می‌خواهند اسکریپت یا ایجنت هوش مصنوعی هم بتواند به‌صورت امن همان داشبوردها را تغییر دهد.
+`promote` داشبورد لایو، فولدر و Preview را با وضعیت زمان Stage مقایسه می‌کند و اگر چیزی تغییر کرده باشد متوقف می‌شود. نسخه‌ی جدید را Fetch کنید، تغییر را دوباره اعمال کنید و دوباره چک و Stage کنید.
 
 ## پروژه‌های مرتبط
 
@@ -137,7 +146,7 @@ python tools/preview.py promote                         # or: discard
 
 ## مشارکت
 
-پیشنهاد، گزارش باگ و بهبود با کمال میل پذیرفته می‌شود. یک Issue باز کنید یا Pull Request بفرستید.
+پیشنهاد، گزارش باگ و بهبود با کمال میل پذیرفته می‌شود. یک Issue باز کنید یا Pull Request بفرستید. قبل از ارسال تغییر، `node --test tests/*.test.mjs` را اجرا کنید.
 
 ## مجوز
 

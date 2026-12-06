@@ -1,0 +1,8 @@
+---
+description: Grafana dashboard workflow - project rules
+alwaysApply: true
+---
+
+Follow AGENTS.md at the repository root. It is the single source of truth for every AI tool in this repository. Never save to a live Grafana dashboard directly: every change goes through `node tools/workflow.mjs`.
+
+@AGENTS.md

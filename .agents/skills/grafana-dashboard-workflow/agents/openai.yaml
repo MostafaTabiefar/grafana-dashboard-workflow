@@ -1,0 +1,4 @@
+interface:
+  display_name: "Grafana Dashboard Workflow"
+  short_description: "Prepare, validate and review Grafana dashboard edits"
+  default_prompt: "Use $grafana-dashboard-workflow to update this Grafana dashboard and prepare a validated candidate for review."

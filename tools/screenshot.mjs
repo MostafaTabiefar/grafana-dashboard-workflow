@@ -2,7 +2,7 @@
 // usage: node tools/screenshot.mjs <dashboard-uid> <out.png> [width] [theme]
 //
 // env:
-//   GRAFANA_URL, GRAFANA_TOKEN   (or a .env file in the repo root)
+//   GRAFANA_URL, GRAFANA_TOKEN, GRAFANA_ORG_ID   (or a .env file in the repo root)
 //   SHOT_QS       extra query string, e.g. "from=now%2Fd&to=now&var-region=$__all"
 //   SHOT_WAIT     ms to wait for queries before capturing (default 60000)
 //   SHOT_H        viewport height (default 1450)
@@ -10,19 +10,15 @@
 //   SHOT_DEBUG=1  log HTTP errors, JS exceptions, console errors and slow requests
 //   SHOT_EVAL     JS expression evaluated in the page before the capture (result is printed)
 //
-// Screenshots show whatever data the dashboard shows: only publish shots taken on demo data.
+// Screenshots show whatever data the dashboard shows: save them under work/ and only publish shots taken on demo data.
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { existsSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { config } from "./common.mjs";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const envFile = join(root, ".env");
-if (existsSync(envFile)) for (const line of readFileSync(envFile, "utf8").split(/\r?\n/)) {
-  const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*)\s*$/); if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
-}
-const { GRAFANA_URL, GRAFANA_TOKEN } = process.env;
+Object.assign(process.env, Object.fromEntries(Object.entries(config()).filter(([k]) => process.env[k] === undefined)));
+const { GRAFANA_URL, GRAFANA_TOKEN, GRAFANA_ORG_ID } = process.env;
 if (!GRAFANA_URL || !GRAFANA_TOKEN) { console.error("Set GRAFANA_URL and GRAFANA_TOKEN"); process.exit(1); }
 const [uid, out = "shot.png", width = "1920", theme = "dark"] = process.argv.slice(2);
 if (!uid) { console.error("usage: node tools/screenshot.mjs <uid> <out.png> [width] [theme]"); process.exit(1); }
@@ -67,7 +63,7 @@ try {
 
   await send("Network.enable");
   await send("Network.setBypassServiceWorker", { bypass: true });
-  await send("Network.setExtraHTTPHeaders", { headers: { Authorization: `Bearer ${GRAFANA_TOKEN}` } });
+  await send("Network.setExtraHTTPHeaders", { headers: { Authorization: `Bearer ${GRAFANA_TOKEN}`, ...(GRAFANA_ORG_ID ? { "X-Grafana-Org-Id": GRAFANA_ORG_ID } : {}) } });
   await send("Emulation.setDeviceMetricsOverride", { width: +width, height: H, deviceScaleFactor: 1, mobile: false });
   await send("Page.enable");
   await send("Runtime.enable");

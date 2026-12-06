@@ -2,17 +2,17 @@
 
 # Grafana Dashboard Workflow
 
-**Edit live Grafana dashboards from scripts or an AI agent without breaking them: validate every SQL query, test panel JavaScript on empty data, stage a `[PREVIEW]` copy and promote it only after a human approves it.**
+**Edit live Grafana dashboards from scripts or any AI agent without breaking them: test panel JavaScript on empty data, validate every SQL query, stage a `[PREVIEW]` copy and promote it only after a human approves it.**
 
 [![Grafana](https://img.shields.io/badge/Grafana-HTTP%20API-F46800?logo=grafana&logoColor=white)](https://grafana.com/docs/grafana/latest/developers/http_api/dashboard/)
-[![Python](https://img.shields.io/badge/Python-3.9%2B%20stdlib-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-22%2B-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-[![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
+[![Node.js](https://img.shields.io/badge/Node.js-22%2B%2C%20no%20dependencies-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![AGENTS.md](https://img.shields.io/badge/AGENTS.md-Claude%20%C2%B7%20Codex%20%C2%B7%20Gemini%20%C2%B7%20Cursor%20%C2%B7%20Copilot-6E56CF)](docs/working-with-ai.md)
+[![Tests](https://img.shields.io/badge/tests-21%20passing-2EA44F)](tests/workflow.test.mjs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **English** · [فارسی](README.fa.md)
 
-<img src="assets/social-preview.png" alt="Grafana dashboard workflow: change script, validate SQL, check panel JavaScript, stage a preview dashboard, human approval, then promote with a version guard" width="900">
+<img src="assets/social-preview.png" alt="Grafana dashboard workflow: prepare a candidate, check panel JavaScript and SQL, stage a preview dashboard, human approval, then promote with a version guard" width="900">
 
 </div>
 
@@ -25,108 +25,126 @@ One script or one AI agent edit can break a panel that a whole team looks at, or
 colleague's changes. This repo is a small **dashboards-as-code** loop that makes every change safe:
 
 ```
-change script ──► validate SQL ──► check panel JS ──► stage to [PREVIEW] ──► human looks ──► promote | discard
-                  (/api/ds/query)   (offline, real +    (separate uid,                        (version guard,
-                                     empty data)          diff printed)                         backup first)
+fetch/export ─► edit a copy ─► prepare ─► check ─────────► stage [PREVIEW] ─► human review ─► promote --approved
+                                (local)    (panel JS on      (unique uid,                       (version guard,
+                                            empty data +      hash-bound)                        backup first)
+                                            SQL cases)
 ```
 
-Nothing is ever saved straight to the live dashboard. `promote` refuses when someone else saved the
-live dashboard after you staged, so their edits are never silently overwritten.
+Nothing is ever saved straight to the live dashboard. `promote` refuses when the live dashboard, its
+folder, the preview or the Grafana instance changed after you prepared, so nobody's edits are
+overwritten.
 
 ## Features
 
 | | Feature | Description |
 |---|---|---|
-| 🧪 | **SQL validation** | Runs every panel query through `/api/ds/query` for several variable cases (today, a past day, a narrow filter) and reports errors, timings and row counts |
-| 🧩 | **Offline panel JS checks** | Runs Apache ECharts `getOption` and Business Text `afterRender` code on sample data **and on empty frames**; flags exceptions, `undefined` / `NaN` in labels and template fields the query doesn't return |
-| 👀 | **Preview dashboard** | Pushes the candidate to a separate `[PREVIEW]` dashboard and prints a readable diff of panels, queries, options and variables |
-| 🔒 | **Version guard** | `promote` backs up the live dashboard first and aborts if anyone saved it after you staged |
-| 📸 | **Headless screenshots** | Captures a dashboard with local Chrome over the DevTools protocol, with no npm dependencies |
-| 🤖 | **AI-agent ready** | A Claude Code skill makes the agent follow the loop: never write to live, validate, stage, wait for approval |
+| 🤖 | **Works with any AI tool** | One [`AGENTS.md`](AGENTS.md) for Claude Code, OpenAI Codex / ChatGPT, Gemini CLI, Cursor and GitHub Copilot, plus a single-file bundle for chat apps |
+| 📄 | **Files-only mode** | Edit an exported dashboard JSON with no server access, run the local checks and get importable JSON |
+| 🧩 | **Offline panel JS checks** | Runs Apache ECharts `getOption` and Business Text `afterRender` code on sample rows, zero rows and no frames, nested rows included; flags exceptions, `undefined`, `NaN` and template fields the query doesn't return |
+| 🧪 | **SQL validation** | Runs every panel query through `/api/ds/query` for several exact variable cases and reports timings and row counts, never row values |
+| 👀 | **Hash-bound preview** | Stages a unique `[PREVIEW]` dashboard bound to the instance, organization, base and candidate hash, and prints a readable diff |
+| 🔒 | **Version guard** | `promote --approved` re-checks live and preview, backs up live and saves with `overwrite: false` |
+| 📸 | **Headless screenshots** | Captures a dashboard with local Chrome over the DevTools protocol |
+
+## Quick start: try it offline
+
+```bash
+cd grafana-dashboard-workflow   # after cloning this repository
+node tools/workflow.mjs inspect examples/dashboard.example.json
+node tools/workflow.mjs prepare examples/dashboard.example.json examples/edited.example.json "Demo: short unit"
+node tools/workflow.mjs check examples/samples.example.json --offline
+node tools/workflow.mjs status
+node tools/export_candidate.mjs work/candidate.json work/dashboard.import.json
+```
+
+The only requirement is **Node.js 22+**; there are no packages to install. The examples are synthetic.
+Private files (`work/`, `backups/`, `.env`) are git-ignored.
+
+## Connected workflow
+
+```bash
+cp .env.example .env                                         # GRAFANA_URL, GRAFANA_TOKEN (service account)
+node tools/workflow.mjs fetch my-dashboard-uid               # read-only -> work/base.json
+cp work/base.json work/edited.json                           # edit the copy (by hand, script or AI agent)
+node tools/workflow.mjs prepare work/base.json work/edited.json "Orders by hour: short unit"
+node tools/workflow.mjs check work/samples.json --cases work/cases.json
+node tools/workflow.mjs stage                                # prints the preview URL and the diff
+node tools/workflow.mjs promote --approved                   # after a human approved that preview; or: discard
+```
+
+Use a **service-account token**. Reading and query validation need Viewer access; staging needs write
+access to the preview folder, and promoting needs write access to the live dashboard. See
+[docs/connected-workflow.md](docs/connected-workflow.md) for permissions and failure recovery, and
+[docs/validation.md](docs/validation.md) for the samples and SQL case formats.
 
 ## Tools
 
 | File | Purpose |
 |---|---|
-| [`tools/grafana_api.py`](tools/grafana_api.py) | Minimal stdlib API client: `api()`, `get_dashboard()`, `run_sql()`. Reads `GRAFANA_URL` and `GRAFANA_TOKEN` from the environment or `.env` |
-| [`tools/preview.py`](tools/preview.py) | `stage(dash, note)` for scripts; CLI `status`, `promote` and `discard`. Prints a human diff (panels, queries, options, variables) |
-| [`tools/validate_sql.py`](tools/validate_sql.py) | Runs every `rawSql` of a model through `/api/ds/query` for several variable cases and reports errors, timings and row counts |
-| [`tools/check_panels.mjs`](tools/check_panels.mjs) | Runs ECharts and Business Text panel code offline on sample frames **and on empty frames** |
-| [`tools/screenshot.mjs`](tools/screenshot.mjs) | Headless-Chrome screenshot of a dashboard. Optional network and JS-error debugging |
+| [`tools/workflow.mjs`](tools/workflow.mjs) | `inspect`, `fetch`, `prepare`, `check`, `stage`, `status`, `promote --approved`, `discard`, with a lock file |
+| [`tools/check_panels.mjs`](tools/check_panels.mjs) | Offline ECharts and Business Text checks on sample, zero-row and no-frame data |
+| [`tools/validate_sql.mjs`](tools/validate_sql.mjs) | Runs every `rawSql` through `/api/ds/query` for each case |
+| [`tools/export_candidate.mjs`](tools/export_candidate.mjs) | Writes the importable dashboard JSON from a candidate |
+| [`tools/screenshot.mjs`](tools/screenshot.mjs) | Headless-Chrome screenshot of a dashboard, with optional network and JS-error debugging |
+| [`tools/build_ai_bundle.mjs`](tools/build_ai_bundle.mjs) | Packs the instructions into `ai/context-lite.md` and `ai/context-full.md` for chat apps |
 
-## Quick start
+## Use with AI tools
 
-```bash
-cd grafana-dashboard-workflow   # after cloning this repository
-cp .env.example .env      # fill GRAFANA_URL, GRAFANA_TOKEN, DASHBOARD_UID
-```
+| Tool | Reads |
+|---|---|
+| Claude Code | `CLAUDE.md` → `AGENTS.md`, skill in `.claude/skills/` |
+| OpenAI Codex | `AGENTS.md`, skill in `.agents/skills/` |
+| Gemini CLI | `GEMINI.md` → `AGENTS.md` |
+| Cursor | `.cursor/rules/` → `AGENTS.md` |
+| GitHub Copilot | `.github/copilot-instructions.md` → `AGENTS.md` |
+| ChatGPT, Claude.ai, Gemini apps, API and local models | `ai/context-lite.md` or `ai/context-full.md`, uploaded or used as the system prompt |
 
-The token should be a **service-account token**. Use the **Viewer** role for `validate_sql`,
-`check_panels` and `screenshot`, and **Editor** only on the folders you stage and promote into.
-
-Requirements: Python 3.9+ (standard library only), and Node 22+ for the `.mjs` tools.
-
-## A change script
-
-```python
-# tools/my_change.py
-import copy
-from grafana_api import get_dashboard
-from preview import stage, UID
-
-live = get_dashboard(UID)["dashboard"]
-dash = copy.deepcopy(live)
-for p in dash["panels"]:
-    if p["title"] == "Orders by hour":
-        p["fieldConfig"]["defaults"]["unit"] = "short"
-stage(dash, "Orders by hour: short unit")
-```
-
-```bash
-python tools/my_change.py                               # pushes [PREVIEW] and prints the link and the diff
-python tools/validate_sql.py staging/candidate.json cases.json
-node tools/check_panels.mjs staging/candidate.json samples.json
-python tools/preview.py promote                         # or: discard
-```
-
-Example inputs: [`examples/cases.example.json`](examples/cases.example.json) (variable cases for SQL
-validation) and [`examples/samples.example.json`](examples/samples.example.json) (synthetic frames for
-the panel checker).
+Every tool gets the same rules: never write to live directly, validate, stage, wait for approval,
+promote. Setup, example prompts and the chat-app workflow are in
+[docs/working-with-ai.md](docs/working-with-ai.md). Pair the workflow with the official Grafana agent
+skills and the Grafana MCP server in read-only mode; see [docs/references.md](docs/references.md).
 
 ## Rules that keep this safe
 
-- **Never save to live directly.** Stage, send the preview link, wait for approval, promote.
-- **Validate SQL for more than one case:** today, a past day, and a narrow filter. Many bugs only show up with a filter, or on a closed day.
+- **Never save to live directly.** Prepare, check, stage, share the preview, wait for approval, promote.
+- **Validate SQL for more than one case:** an open period, a closed period and a narrow filter. Many bugs only show up with a filter, or on a closed day.
 - **Test panel JS on empty data.** A new day, an empty filter or a slow query all produce empty frames.
-- Keep the token in `.env`, which is git-ignored. Never in code, MCP config files that get committed, or screenshots.
-- `backups/` and `staging/` hold real dashboard JSON, including queries and who saved them. They are git-ignored for that reason.
-
-## Use with Claude Code and other AI agents
-
-[`.claude/skills/grafana-dashboard-workflow/SKILL.md`](.claude/skills/grafana-dashboard-workflow/SKILL.md)
-makes Claude follow the loop above: never write to live, validate, check, stage, wait for approval,
-promote. Pair it with the official Grafana agent skills and the Grafana MCP server (read-only); see
-[docs/references.md](docs/references.md).
+- **Never force past a guard.** If live changed, fetch again, reapply the edit and validate again.
+- Keep the token in `.env`, never in code, chats, committed MCP config files or screenshots. `work/` and `backups/` hold real dashboard JSON and are git-ignored.
 
 ## FAQ
 
+### Which AI tools does it work with?
+
+Any tool that reads `AGENTS.md`, which includes OpenAI Codex, GitHub Copilot, Cursor, Gemini CLI
+(through `GEMINI.md`) and Claude Code (through `CLAUDE.md`). Claude Code and Codex also get a skill.
+Chat apps such as ChatGPT, Claude.ai and Gemini get the same instructions as one uploaded file.
+
+### Can I use it from ChatGPT or another chat app?
+
+Yes, for preparing changes. Upload `ai/context-full.md` with your dashboard export. The model edits the
+JSON, runs what it can in its sandbox and gives you the commands. It can't reach your Grafana, so you
+run `check`, `stage` and `promote` yourself on a machine with `.env`.
+
 ### Which Grafana versions and data sources does it work with?
 
-Any Grafana version with the dashboard HTTP API (`/api/dashboards/uid`, `/api/dashboards/db`) and
-`/api/ds/query`, which covers Grafana 8 and later. SQL validation works with SQL data sources that use
-`rawSql`: Microsoft SQL Server, PostgreSQL and MySQL. Staging and promoting work with any data source.
+Grafana versions that serve the classic dashboard model through `/api/dashboards/uid` and
+`/api/dashboards/db`, plus `/api/ds/query`. Schema v2 dashboards and the newer `/apis/` API are not
+supported yet. SQL validation covers data sources that use `rawSql` (Microsoft SQL Server, PostgreSQL,
+MySQL). Preview and promotion work with any data source.
 
 ### How is this different from the Grafana MCP server?
 
 The [Grafana MCP server](https://github.com/grafana/mcp-grafana) lets an agent read and query Grafana.
-This repo adds the guard rails for **writing**: a preview copy, human approval and a version check
+This repo adds the guard rails for **writing**: a preview copy, human approval and version checks
 before anything reaches the live dashboard. Run the MCP server with `--disable-write` and let every
-write go through `stage()` and `promote`.
+write go through `tools/workflow.mjs`.
 
 ### What happens if someone edits the dashboard while my change is staged?
 
-`promote` compares the live version with the version you staged from. If they differ, it aborts and
-names who saved last. Re-run your change script on the new live version and stage again.
+`promote` compares the live dashboard, its folder and the preview with what you staged. If anything
+changed, it stops. Fetch the new live version, reapply your edit, check and stage again.
 
 ### Do I need Grafana provisioning, Terraform or Grizzly?
 
@@ -138,17 +156,22 @@ dashboards.
 
 [Business Text](https://grafana.com/grafana/plugins/marcusolsson-dynamictext-panel/)
 (`marcusolsson-dynamictext-panel`) and [Apache ECharts](https://grafana.com/grafana/plugins/volkovlabs-echarts-panel/)
-(`volkovlabs-echarts-panel`). Built-in panels have no custom JavaScript, so they need no check.
+(`volkovlabs-echarts-panel`). Built-in panels have no custom JavaScript; check them in the preview.
 
 ## Repository structure
 
 ```
 grafana-dashboard-workflow/
-├── .claude/skills/grafana-dashboard-workflow/SKILL.md   # Claude Code skill
-├── docs/references.md                                   # official docs, MCP server, agent skills
-├── examples/                                            # cases and samples templates
-├── tools/                                               # API client, preview, validators, screenshot
-└── .env.example                                         # GRAFANA_URL, GRAFANA_TOKEN, DASHBOARD_UID
+├── AGENTS.md                        # instructions for every AI tool (single source of truth)
+├── CLAUDE.md  GEMINI.md             # pointers to AGENTS.md
+├── .claude/skills/  .agents/skills/ # the same skill for Claude Code and Codex
+├── .cursor/rules/  .github/         # Cursor and Copilot pointers
+├── ai/                              # generated single-file context for chat apps
+├── docs/                            # validation, connected workflow, data contracts, AI tools, references
+├── templates/                       # request and handoff templates
+├── examples/                        # synthetic dashboard, edit, samples and SQL cases
+├── tests/                           # offline tests with a fake Grafana API
+└── tools/                           # workflow CLI, checkers, screenshot, bundle builder
 ```
 
 ## Related projects
@@ -157,7 +180,8 @@ grafana-dashboard-workflow/
 
 ## Contributing
 
-Ideas, bug reports and improvements are welcome. Open an issue or send a pull request.
+Ideas, bug reports and improvements are welcome. Open an issue or send a pull request. Run
+`node --test tests/*.test.mjs` before sending a change.
 
 ## License
 

@@ -7,7 +7,7 @@
 [![Grafana](https://img.shields.io/badge/Grafana-HTTP%20API-F46800?logo=grafana&logoColor=white)](https://grafana.com/docs/grafana/latest/developers/http_api/dashboard/)
 [![Python](https://img.shields.io/badge/Python-3.9%2B%20stdlib-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-[![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-D97757?logo=claude&logoColor=white)](.claude/skills/grafana-dashboard-workflow/SKILL.md)
+[![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **English** · [فارسی](README.fa.md)

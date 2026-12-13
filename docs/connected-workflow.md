@@ -20,6 +20,15 @@ node tools/workflow.mjs status
 
 Without SQL targets, omit `--cases`. Without supported custom panels, use `examples/samples.example.json`; zero custom panels does not imply visual approval. `--offline` leaves SQL pending when present, and staging refuses pending SQL. Adapt [cases](../examples/cases.example.json) to actual variables and dates. Query checking executes SQL; use intended read queries and a suitable read-only datasource account.
 
+### Service accounts with per-dashboard permissions
+
+A service account is often granted rights on single dashboards rather than on their folders. Then:
+
+- `meta.folderTitle` in `GET /api/dashboards/uid/<uid>` is empty although `meta.folderUid` is set; `GET /api/search?dashboardUIDs=<uid>` still returns the folder title.
+- `GET /api/search?type=dash-db&folderUIDs=<folder>` returns nothing for a folder the account can't read, and the folder itself answers 403. Ask an admin for View on the folder (Edit to stage there) instead of guessing.
+- A dashboard the account creates through `POST /api/dashboards/db` makes it that dashboard's admin, so it can read, update and delete its own previews. That is not true for every creation path: see [schema-v2-and-tabs.md](schema-v2-and-tabs.md).
+- Set `PREVIEW_FOLDER_UID` to a folder where the account may create dashboards when it can't write to the live folder.
+
 ## Preview and promotion
 
 Create a remote preview when authorized by the task/session:

@@ -13,9 +13,9 @@ import { ROOT } from './common.mjs';
 
 const NAME = 'Grafana dashboard workflow';
 const LITE = ['AGENTS.md', 'docs/validation.md', 'docs/data-contracts.md', 'docs/connected-workflow.md',
-  'templates/REQUEST.md', 'templates/HANDOFF.md'];
+  'docs/schema-v2-and-tabs.md', 'templates/REQUEST.md', 'templates/HANDOFF.md'];
 const FULL_EXTRA = ['tools/workflow.mjs', 'tools/common.mjs', 'tools/check_panels.mjs', 'tools/validate_sql.mjs',
-  'tools/export_candidate.mjs', '.env.example', 'examples/dashboard.example.json', 'examples/edited.example.json',
+  'tools/export_candidate.mjs', 'tools/split.mjs', '.env.example', 'examples/dashboard.example.json', 'examples/edited.example.json',
   'examples/samples.example.json', 'examples/cases.example.json'];
 const LANG = { '.mjs': 'javascript', '.js': 'javascript', '.json': 'json', '.py': 'python', '.html': 'html', '.css': 'css', '.example': 'ini' };
 

@@ -24,6 +24,8 @@ Nothing is ever saved straight to the live dashboard. `promote` refuses when the
 | `templates/HANDOFF.md` | Before a handoff or a long interruption, and when resuming |
 | `docs/working-with-ai.md` | Setting up a specific AI tool, or working from a chat app without the repository |
 | `docs/references.md` | Grafana API, MCP server and plugin documentation |
+| `docs/schema-v2-and-tabs.md` | The dashboard is schema v2 (native tabs), or you need to explain why it can't be staged |
+| `tools/split.mjs` | Editing long SQL / JS / HTML in a copy: unpack it into files, edit them, pack them back |
 
 ## Commands
 
@@ -37,7 +39,9 @@ node tools/workflow.mjs status
 node tools/workflow.mjs promote --approved                          # only after the user approved this preview
 node tools/workflow.mjs discard
 node tools/export_candidate.mjs work/candidate.json work/dashboard.import.json   # importable JSON for file-only work
-node tools/screenshot.mjs <preview-uid> work/shot.png 1920 dark     # optional visual check
+node tools/screenshot.mjs <preview-uid> work/shot.png 1920 dark     # optional visual check (SHOT_RELOAD=5000: capture 5 s after a reload)
+node tools/split.mjs unpack work/edited.json work/src                 # code strings as files; edit them, then:
+node tools/split.mjs pack work/src work/edited.json                   # put them back (refuses if file and JSON both changed)
 node --test tests/*.test.mjs                                        # after changing workflow code
 node tools/build_ai_bundle.mjs                                      # after changing AGENTS.md, docs/ or templates/
 ```
@@ -69,7 +73,7 @@ You need Node.js 22+. There are no packages to install. If you cannot run comman
 - `POST /api/dashboards/db` with `overwrite: false` and the current `version` fails if someone saved in between, which is what you want. The version `message` must be under 500 characters.
 - `POST /api/ds/query` with `{from, to, queries: [{refId, datasource: {type, uid}, rawSql, format: "table"}]}` runs exactly what a panel runs.
 - A panel can reuse another panel's results through the `-- Dashboard --` datasource: `{"datasource": {"type": "datasource", "uid": "-- Dashboard --"}, "panelId": N}`.
-- Only the classic `panels` model and the legacy `/api/dashboards/*` API are supported. Grafana's schema v2 and the `/apis/` API need a separate adapter: stop and say so.
+- Only the classic `panels` model and the legacy `/api/dashboards/*` API are supported. Grafana's schema v2 and the `/apis/` API need a separate adapter: stop and say so. `docs/schema-v2-and-tabs.md` explains what that involves (tabs layout, `resourceVersion`, and the service-account permission trap).
 
 ## When you are done
 

@@ -89,7 +89,7 @@ export async function check(d, cfg, log = console.log) {
           log(`ok panel ${p.id} ${label}`);
         } catch (e) { failures++; log(`FAIL panel ${p.id} ${label}: ${e.message}`); }
       }
-      if (p.type === 'marcusolsson-dynamictext-panel' && /\{\{#each data\}\}/.test(p.options?.content || '')) {
+      if (p.type === 'marcusolsson-dynamictext-panel' && /\{\{#(?:each data|with data\.\[0\])\}\}/.test(p.options?.content || '')) {
         const fields = new Set(sample[0].fields.map(f => f.name));
         for (const [, name] of (p.options.content.matchAll(/\{\{\s*([A-Za-z_]\w*)\s*\}\}/g))) {
           if (!['else', 'this'].includes(name) && !fields.has(name)) throw new Error(`Template field missing from first frame: ${name}`);

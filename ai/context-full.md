@@ -40,6 +40,8 @@ Nothing is ever saved straight to the live dashboard. `promote` refuses when the
 | `templates/HANDOFF.md` | Before a handoff or a long interruption, and when resuming |
 | `docs/working-with-ai.md` | Setting up a specific AI tool, or working from a chat app without the repository |
 | `docs/references.md` | Grafana API, MCP server and plugin documentation |
+| `docs/schema-v2-and-tabs.md` | The dashboard is schema v2 (native tabs), or you need to explain why it can't be staged |
+| `tools/split.mjs` | Editing long SQL / JS / HTML in a copy: unpack it into files, edit them, pack them back |
 
 #### Commands
 
@@ -53,7 +55,9 @@ node tools/workflow.mjs status
 node tools/workflow.mjs promote --approved                          # only after the user approved this preview
 node tools/workflow.mjs discard
 node tools/export_candidate.mjs work/candidate.json work/dashboard.import.json   # importable JSON for file-only work
-node tools/screenshot.mjs <preview-uid> work/shot.png 1920 dark     # optional visual check
+node tools/screenshot.mjs <preview-uid> work/shot.png 1920 dark     # optional visual check (SHOT_RELOAD=5000: capture 5 s after a reload)
+node tools/split.mjs unpack work/edited.json work/src                 # code strings as files; edit them, then:
+node tools/split.mjs pack work/src work/edited.json                   # put them back (refuses if file and JSON both changed)
 node --test tests/*.test.mjs                                        # after changing workflow code
 node tools/build_ai_bundle.mjs                                      # after changing AGENTS.md, docs/ or templates/
 ```
@@ -85,7 +89,7 @@ You need Node.js 22+. There are no packages to install. If you cannot run comman
 - `POST /api/dashboards/db` with `overwrite: false` and the current `version` fails if someone saved in between, which is what you want. The version `message` must be under 500 characters.
 - `POST /api/ds/query` with `{from, to, queries: [{refId, datasource: {type, uid}, rawSql, format: "table"}]}` runs exactly what a panel runs.
 - A panel can reuse another panel's results through the `-- Dashboard --` datasource: `{"datasource": {"type": "datasource", "uid": "-- Dashboard --"}, "panelId": N}`.
-- Only the classic `panels` model and the legacy `/api/dashboards/*` API are supported. Grafana's schema v2 and the `/apis/` API need a separate adapter: stop and say so.
+- Only the classic `panels` model and the legacy `/api/dashboards/*` API are supported. Grafana's schema v2 and the `/apis/` API need a separate adapter: stop and say so. `docs/schema-v2-and-tabs.md` explains what that involves (tabs layout, `resourceVersion`, and the service-account permission trap).
 
 #### When you are done
 
@@ -165,6 +169,15 @@ node tools/workflow.mjs status
 
 Without SQL targets, omit `--cases`. Without supported custom panels, use `examples/samples.example.json`; zero custom panels does not imply visual approval. `--offline` leaves SQL pending when present, and staging refuses pending SQL. Adapt [cases](../examples/cases.example.json) to actual variables and dates. Query checking executes SQL; use intended read queries and a suitable read-only datasource account.
 
+##### Service accounts with per-dashboard permissions
+
+A service account is often granted rights on single dashboards rather than on their folders. Then:
+
+- `meta.folderTitle` in `GET /api/dashboards/uid/<uid>` is empty although `meta.folderUid` is set; `GET /api/search?dashboardUIDs=<uid>` still returns the folder title.
+- `GET /api/search?type=dash-db&folderUIDs=<folder>` returns nothing for a folder the account can't read, and the folder itself answers 403. Ask an admin for View on the folder (Edit to stage there) instead of guessing.
+- A dashboard the account creates through `POST /api/dashboards/db` makes it that dashboard's admin, so it can read, update and delete its own previews. That is not true for every creation path: see [schema-v2-and-tabs.md](schema-v2-and-tabs.md).
+- Set `PREVIEW_FOLDER_UID` to a folder where the account may create dashboards when it can't write to the live folder.
+
 #### Preview and promotion
 
 Create a remote preview when authorized by the task/session:
@@ -204,6 +217,60 @@ This deletes only the recorded, unchanged preview. Candidate evidence remains wi
 The legacy delete endpoint has no content-version precondition. The tool checks preview content immediately before deletion, but simultaneous review-copy edits still pose a race. Local manifests are trusted state, not a tamper-proof audit or access-control mechanism; enforce server-side permissions.
 
 State-changing CLI commands use an exclusive `work/workflow.lock`. If a process crashes, verify that no command is still running before removing a stale lock. Do not run direct library mutations concurrently. SQL evidence is bound to the validated instance/organization and candidate hash; staging rejects evidence from another destination. Read-back preview content must match the submitted payload except server-generated ID/version.
+
+---
+
+## FILE: docs/schema-v2-and-tabs.md
+
+### Schema v2 dashboards and native tabs (Grafana 12/13)
+
+`tools/workflow.mjs` changes **classic** dashboard JSON through `/api/dashboards/*`. Grafana 12 and 13 can also store a dashboard as a **schema v2** resource (the `dashboardNewLayouts` feature), which is what gives you native tabs and nested row/tab layouts. The workflow doesn't write v2 yet: when a dashboard is v2, stop and say so (AGENTS.md). This page records what an adapter, or a person doing the change by hand with the user's approval, needs to know. It was learned on Grafana 13.3 with a service account that has per-dashboard permissions only.
+
+#### Recognising a v2 dashboard
+
+- The v2 API lives at `/apis/dashboard.grafana.app/v2beta1/namespaces/<namespace>/dashboards/<uid>` (namespace `default` for organization 1 on a single-tenant install). It returns `{ apiVersion, kind: "Dashboard", metadata, spec }`.
+- Once a dashboard is saved as v2, the legacy `GET /api/dashboards/uid/<uid>` may no longer return its panels. Keep the last classic export as a backup if you still build from it.
+- In `spec`, panels are `elements` keyed `panel-<id>`, and the `layout` says where they go. `model()` in `tools/common.mjs` rejects this shape on purpose.
+
+#### Layout with tabs
+
+A common page is a header that stays on top and tabs under it. Build the layout from the classic `gridPos` of each panel:
+
+```json
+{ "kind": "RowsLayout", "spec": { "rows": [
+  { "kind": "RowsLayoutRow", "spec": { "title": "Header", "collapse": false, "hideHeader": true,
+    "layout": { "kind": "GridLayout", "spec": { "items": [
+      { "kind": "GridLayoutItem", "spec": { "x": 0, "y": 0, "width": 24, "height": 2,
+        "element": { "kind": "ElementReference", "name": "panel-1" } } } ] } } } },
+  { "kind": "RowsLayoutRow", "spec": { "title": "Views", "collapse": false, "hideHeader": true,
+    "layout": { "kind": "TabsLayout", "spec": { "tabs": [
+      { "kind": "TabsLayoutTab", "spec": { "title": "Hourly",    "layout": { "kind": "GridLayout", "spec": { "items": [] } } } },
+      { "kind": "TabsLayoutTab", "spec": { "title": "15-minute", "layout": { "kind": "GridLayout", "spec": { "items": [] } } } } ] } } } } ] } }
+```
+
+- The URL of a tab is `?<RowTitle>-dtab=<TabTitle>`, for example `?Views-dtab=15-minute`. Keep row and tab titles stable: links and bookmarks use them.
+- Every `ElementReference` must exist in `spec.elements`. Check this before saving; a missing element is an empty slot.
+- `-- Dashboard --` panels and Business Text / ECharts code work as in classic dashboards. Check every tab in the preview: a panel on a tab you never open is easy to miss.
+
+#### Converting classic panels without writing v2 by hand
+
+Let Grafana do the conversion: save the classic model under a scratch uid with `POST /api/dashboards/db`, read it back from the v2 endpoint, take its `elements` and variables, replace `layout` with the tabs layout above, and delete the scratch dashboard. Verify that every expected `panel-<id>` is present.
+
+#### Saving
+
+- `PUT /apis/.../dashboards/<uid>` with `metadata.name = <uid>`, `metadata.resourceVersion` = the version you read (optimistic concurrency: a stale value fails, which is what you want) and the folder in `metadata.annotations["grafana.app/folder"]`. A save message goes in `metadata.annotations["grafana.app/message"]`.
+- `metadata.generation` increases on every change. Record it with the base and compare it before promoting, the same way the classic workflow compares `version`.
+- Back up both the v2 resource and the last classic export before replacing a live dashboard.
+
+#### Service-account permissions (the trap)
+
+With per-dashboard permissions only, **creating** a dashboard through the v2 endpoint (POST) left a dashboard the account could neither read nor delete: an orphan that needed an admin. Creating it through the legacy API grants the creator admin on it. So:
+
+1. Create the preview with `POST /api/dashboards/db` (`{ "dashboard": { "uid": "<preview-uid>", "title": "...", "panels": [] }, "overwrite": false }`).
+2. Read it from the v2 endpoint to get its `resourceVersion`.
+3. `PUT` the v2 spec over it.
+
+Delete a v2 preview with the legacy `DELETE /api/dashboards/uid/<uid>`; fall back to `DELETE` on the v2 endpoint if that fails.
 
 ---
 
@@ -637,7 +704,7 @@ export async function check(d, cfg, log = console.log) {
           log(`ok panel ${p.id} ${label}`);
         } catch (e) { failures++; log(`FAIL panel ${p.id} ${label}: ${e.message}`); }
       }
-      if (p.type === 'marcusolsson-dynamictext-panel' && /\{\{#each data\}\}/.test(p.options?.content || '')) {
+      if (p.type === 'marcusolsson-dynamictext-panel' && /\{\{#(?:each data|with data\.\[0\])\}\}/.test(p.options?.content || '')) {
         const fields = new Set(sample[0].fields.map(f => f.name));
         for (const [, name] of (p.options.content.matchAll(/\{\{\s*([A-Za-z_]\w*)\s*\}\}/g))) {
           if (!['else', 'this'].includes(name) && !fields.has(name)) throw new Error(`Template field missing from first frame: ${name}`);
@@ -725,6 +792,128 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
 import { readJson, model, writeJson } from './common.mjs';
 if (process.argv.length !== 4) { console.error('Usage: node tools/export_candidate.mjs <candidate.json> <output.json>'); process.exitCode = 1; }
 else { try { writeJson(process.argv[3], model(readJson(process.argv[2]))); console.log('Exported dashboard model.'); } catch(e) { console.error(e.message); process.exitCode = 1; } }
+```
+
+---
+
+## FILE: tools/split.mjs
+
+```javascript
+// Edit a dashboard's code as plain files: every long string (SQL, panel JavaScript, Handlebars, CSS) becomes one file,
+// and pack puts the edited files back. Works on any classic dashboard JSON, including a work/edited.json copy.
+//
+//   node tools/split.mjs unpack <dashboard.json> <src-dir>          write <src-dir>/panels/NN-title/query-A.sql, getOption.js, ...
+//   node tools/split.mjs pack   <src-dir> <dashboard.json> [out]    put edited files back (into out, default: the same file)
+//
+// <src-dir>/_map.json records where each file belongs and a hash of what was written. pack refuses when a file AND its
+// place in the JSON both changed since unpack (keep one), refreshes files whose JSON changed, and never touches anything else.
+// A variable's `definition` that mirrors its query is kept in step with it.
+import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { resolve, dirname, extname, basename } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { readJson, writeJson, model, panels } from './common.mjs';
+
+const EXT = { rawSql: '.sql', query: '.sql', definition: '.sql', getOption: '.js', afterRender: '.js', helpers: '.js',
+  styles: '.css', content: '.html', defaultContent: '.html' };
+const MAP = '_map.json';
+const sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
+const lf = (s) => s.replace(/\r\n/g, '\n');
+const slug = (s, n = 40) => String(s || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, n).replace(/-+$/, '');
+const isCode = (v) => typeof v === 'string' && (v.includes('\n') || v.length > 200);
+
+function* codeStrings(obj, path = []) {
+  if (Array.isArray(obj)) {
+    for (let i = 0; i < obj.length; i++) {
+      const v = obj[i]; yield* codeStrings(v, [...path, v && typeof v === 'object' && v.refId ? { refId: v.refId } : i]);
+    }
+  } else if (obj && typeof obj === 'object') {
+    for (const [k, v] of Object.entries(obj)) { if (!path.length && k === 'panels') continue; yield* codeStrings(v, [...path, k]); }
+  } else if (isCode(obj)) yield [path, obj];
+}
+function fileName(path) {
+  if (path.length === 3 && path[0] === 'targets' && path[1]?.refId && ['rawSql', 'query'].includes(path[2])) return `query-${path[1].refId}.sql`;
+  const parts = path.filter((x) => x !== 'options').map((x) => (typeof x === 'object' ? x.refId : String(x)));
+  const last = [...path].reverse().find((x) => typeof x === 'string') || '';
+  return parts.join('.') + (EXT[last] || '.txt');
+}
+function locate(d, loc) {
+  let obj = loc.panel !== undefined ? [...panels(d)].find((p) => p.id === loc.panel) : (d.templating?.list || []).find((v) => v.name === loc.var);
+  if (!obj) throw new Error(`Its place is gone: ${JSON.stringify(loc)}. Run unpack again.`);
+  for (const el of loc.path.slice(0, -1)) {
+    obj = typeof el === 'object' ? (obj || []).find((x) => x && x.refId === el.refId) : obj?.[el];
+    if (obj === undefined || obj === null) throw new Error(`Its place is gone: ${JSON.stringify(loc)}. Run unpack again.`);
+  }
+  return [obj, loc.path.at(-1)];
+}
+export function explode(d) {
+  const out = [], used = new Set();
+  const add = (file, loc, value, mirror) => {
+    const ext = extname(file), base = file.slice(0, file.length - ext.length); let f = file;
+    for (let n = 2; used.has(f.toLowerCase()); n++) f = `${base}-${n}${ext}`;
+    used.add(f.toLowerCase()); out.push({ file: f, loc, value, ...(mirror ? { mirror } : {}) });
+  };
+  for (const v of d.templating?.list || []) {
+    const name = slug(v.name, 60) || 'var';
+    const q = v.query && typeof v.query === 'object' ? (v.query.rawSql || v.query.query) : v.query;
+    for (const [path, val] of codeStrings(v)) {
+      if (path.length === 1 && path[0] === 'definition' && val === q) continue;               // written back from the query
+      const isQuery = path[0] === 'query' && (path.length === 1 || ['rawSql', 'query'].includes(path[1]));
+      add(`variables/${isQuery ? name + '.sql' : name + '.' + fileName(path)}`, { var: v.name, path }, val,
+        isQuery && v.definition === val ? [['definition']] : undefined);
+    }
+  }
+  [...panels(d)].forEach((p, i) => {
+    const folder = `panels/${String(i + 1).padStart(2, '0')}-${slug(p.title) || slug(String(p.type || '').split('-').pop()) || 'panel'}`;
+    for (const [path, val] of codeStrings(p)) add(`${folder}/${fileName(path)}`, { panel: p.id, path }, val);
+  });
+  return out;
+}
+export function unpack(dashPath, srcDir) {
+  const d = model(readJson(dashPath));
+  if (existsSync(resolve(srcDir, MAP))) rmSync(srcDir, { recursive: true, force: true });
+  const entries = explode(d).map((x) => {
+    const path = resolve(srcDir, x.file); mkdirSync(dirname(path), { recursive: true });
+    const eol = !x.value.endsWith('\n'); writeFileSync(path, x.value + (eol ? '\n' : ''), 'utf8');
+    return { file: x.file, loc: x.loc, sha: sha(lf(x.value)), eol, ...(x.mirror ? { mirror: x.mirror } : {}) };
+  });
+  mkdirSync(srcDir, { recursive: true });
+  writeFileSync(resolve(srcDir, MAP), JSON.stringify({ note: 'written by tools/split.mjs unpack; do not edit', version: d.version ?? null, entries }, null, 1) + '\n');
+  return entries.length;
+}
+export function pack(srcDir, dashPath, outPath = dashPath) {
+  const full = readJson(dashPath), d = model(full), map = readJson(resolve(srcDir, MAP));
+  const changed = [], refreshed = [], conflicts = [];
+  for (const e of map.entries) {
+    const fp = resolve(srcDir, e.file);
+    if (!existsSync(fp)) throw new Error(`${e.file} is missing. Restore it or unpack again.`);
+    let text = lf(readFileSync(fp, 'utf8')); if (e.eol && text.endsWith('\n')) text = text.slice(0, -1);
+    const [obj, key] = locate(d, e.loc), cur = lf(String(obj[key] ?? ''));
+    const fileChanged = sha(text) !== e.sha, jsonChanged = sha(cur) !== e.sha;
+    if (fileChanged && jsonChanged && text !== cur) conflicts.push(e.file);
+    else if (fileChanged && text !== cur) {
+      obj[key] = text; for (const m of e.mirror || []) { const [o, k] = locate(d, { ...e.loc, path: m }); o[k] = text; }
+      e.sha = sha(text); changed.push(e.file);
+    } else if (jsonChanged && !fileChanged) {
+      writeFileSync(fp, cur + (e.eol ? '\n' : ''), 'utf8'); e.sha = sha(cur); refreshed.push(e.file);
+    }
+  }
+  if (conflicts.length) throw new Error('Both the file and the dashboard JSON changed for:\n  ' + conflicts.join('\n  ') + '\nKeep one: revert the file, or unpack again.');
+  if (changed.length || outPath !== dashPath) writeJson(outPath, full);
+  writeFileSync(resolve(srcDir, MAP), JSON.stringify(map, null, 1) + '\n');
+  return { changed, refreshed };
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  try {
+    const [cmd, a, b, c] = process.argv.slice(2);
+    if (cmd === 'unpack' && a && b && !c) console.log(`Wrote ${unpack(a, b)} files to ${b}.`);
+    else if (cmd === 'pack' && a && b) {
+      const r = pack(a, b, c || b);
+      r.changed.forEach((f) => console.log('  packed', f)); r.refreshed.forEach((f) => console.log('  refreshed from JSON', f));
+      if (!r.changed.length && !r.refreshed.length) console.log('  nothing to pack');
+    } else throw new Error('Usage: node tools/split.mjs unpack <dashboard.json> <src-dir> | pack <src-dir> <dashboard.json> [out.json]');
+  } catch (e) { console.error(e.message); process.exitCode = 1; }
+}
 ```
 
 ---

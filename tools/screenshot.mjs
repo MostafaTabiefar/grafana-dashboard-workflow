@@ -8,6 +8,8 @@
 //   SHOT_H        viewport height (default 1450)
 //   CHROME_PATH   Chrome/Edge executable (default: common Windows/macOS/Linux locations)
 //   SHOT_DEBUG=1  log HTTP errors, JS exceptions, console errors and slow requests
+//   SHOT_RELOAD   ms: after the first load, reload the page and capture this many ms later (what a viewer sees while
+//                 the queries run again; use it to check panels that keep their last result while loading)
 //   SHOT_EVAL     JS expression evaluated in the page before the capture (result is printed)
 //
 // Screenshots show whatever data the dashboard shows: save them under work/ and only publish shots taken on demo data.
@@ -35,7 +37,8 @@ const WAIT = +(process.env.SHOT_WAIT || 60000), H = +(process.env.SHOT_H || 1450
 const port = 9300 + Math.floor(Math.random() * 500);
 const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${port}`, "--hide-scrollbars",
   `--user-data-dir=${mkdtempSync(join(tmpdir(), "gshot-"))}`, `--window-size=${width},${H}`, "about:blank"], { stdio: "ignore" });
-setTimeout(() => { console.log("hard timeout"); try { chrome.kill(); } catch {} process.exit(2); }, WAIT + 60000).unref?.();
+const RELOAD = +(process.env.SHOT_RELOAD || 0);
+setTimeout(() => { console.log("hard timeout"); try { chrome.kill(); } catch {} process.exit(2); }, WAIT + RELOAD + 60000).unref?.();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 try {
@@ -69,6 +72,7 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url });
   await sleep(WAIT);
+  if (RELOAD) { reqs.clear(); await send("Page.reload", { ignoreCache: false }); await sleep(RELOAD); }
   if (process.env.SHOT_EVAL) { const e = await send("Runtime.evaluate", { expression: process.env.SHOT_EVAL, returnByValue: true }); console.log("EVAL", JSON.stringify(e.result.result.value ?? e.result)); }
   const shot = await send("Page.captureScreenshot", { format: "png" });
   writeFileSync(out, Buffer.from(shot.result.data, "base64"));

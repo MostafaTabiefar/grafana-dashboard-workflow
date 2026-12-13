@@ -7,7 +7,7 @@
 [![Grafana](https://img.shields.io/badge/Grafana-HTTP%20API-F46800?logo=grafana&logoColor=white)](https://grafana.com/docs/grafana/latest/developers/http_api/dashboard/)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B%2C%20no%20dependencies-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![AGENTS.md](https://img.shields.io/badge/AGENTS.md-Claude%20%C2%B7%20Codex%20%C2%B7%20Gemini%20%C2%B7%20Cursor%20%C2%B7%20Copilot-6E56CF)](docs/working-with-ai.md)
-[![Tests](https://img.shields.io/badge/tests-21%20passing-2EA44F)](tests/workflow.test.mjs)
+[![Tests](https://img.shields.io/badge/tests-24%20passing-2EA44F)](tests/workflow.test.mjs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **English** · [فارسی](README.fa.md)
@@ -86,7 +86,8 @@ access to the preview folder, and promoting needs write access to the live dashb
 | [`tools/check_panels.mjs`](tools/check_panels.mjs) | Offline ECharts and Business Text checks on sample, zero-row and no-frame data |
 | [`tools/validate_sql.mjs`](tools/validate_sql.mjs) | Runs every `rawSql` through `/api/ds/query` for each case |
 | [`tools/export_candidate.mjs`](tools/export_candidate.mjs) | Writes the importable dashboard JSON from a candidate |
-| [`tools/screenshot.mjs`](tools/screenshot.mjs) | Headless-Chrome screenshot of a dashboard, with optional network and JS-error debugging |
+| [`tools/screenshot.mjs`](tools/screenshot.mjs) | Headless-Chrome screenshot of a dashboard, with optional network and JS-error debugging, and a capture after a reload (`SHOT_RELOAD`) |
+| [`tools/split.mjs`](tools/split.mjs) | Unpacks every SQL query and panel script of a dashboard copy into plain files, and packs your edits back with conflict detection |
 | [`tools/build_ai_bundle.mjs`](tools/build_ai_bundle.mjs) | Packs the instructions into `ai/context-lite.md` and `ai/context-full.md` for chat apps |
 
 ## Use with AI tools
@@ -131,7 +132,7 @@ run `check`, `stage` and `promote` yourself on a machine with `.env`.
 
 Grafana versions that serve the classic dashboard model through `/api/dashboards/uid` and
 `/api/dashboards/db`, plus `/api/ds/query`. Schema v2 dashboards and the newer `/apis/` API are not
-supported yet. SQL validation covers data sources that use `rawSql` (Microsoft SQL Server, PostgreSQL,
+supported yet; [docs/schema-v2-and-tabs.md](docs/schema-v2-and-tabs.md) explains what a v2 change involves. SQL validation covers data sources that use `rawSql` (Microsoft SQL Server, PostgreSQL,
 MySQL). Preview and promotion work with any data source.
 
 ### How is this different from the Grafana MCP server?

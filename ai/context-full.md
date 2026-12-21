@@ -34,6 +34,7 @@ Nothing is ever saved straight to the live dashboard. `promote` refuses when the
 |---|---|
 | `tools/workflow.mjs` | Always: the only way to prepare, check, stage, promote or discard. `node tools/workflow.mjs --help` |
 | `docs/validation.md` | Before writing SQL cases or samples, or interpreting checker results |
+| `docs/plugin-setup.md` | Before using ECharts panels: check installation or provide setup instructions |
 | `docs/connected-workflow.md` | Before any server call: configuration, authorization boundary, failure recovery |
 | `docs/data-contracts.md` | Before changing SQL, aliases, units or custom panel code |
 | `templates/REQUEST.md` | The user's request is missing essentials |
@@ -47,6 +48,7 @@ Nothing is ever saved straight to the live dashboard. `promote` refuses when the
 
 ```bash
 node tools/workflow.mjs inspect <dashboard.json>                    # panels, ids, types, refIds (nested rows included)
+node tools/workflow.mjs plugins [dashboard.json] [--offline]        # check ECharts installation; candidate if no file
 node tools/workflow.mjs fetch <live-uid>                            # read-only -> work/base.json
 node tools/workflow.mjs prepare <base.json> <edited.json> "note"    # local candidate + diff
 node tools/workflow.mjs check <samples.json> [--cases <cases.json>] [--offline]
@@ -82,6 +84,7 @@ You need Node.js 22+. There are no packages to install. If you cannot run comman
 8. **Never bypass a guard.** On a stale base, changed preview, failed check or version conflict: fetch the new base, reapply the edit, validate again and prepare a new review. Never force.
 9. **Secrets and private data stay local.** The token lives in `.env` or the environment: never print, log, commit or paste it into a chat. `work/` and `backups/` hold real dashboard JSON with queries and user names; they are git-ignored. Examples, samples and screenshots that get shared are synthetic.
 10. **Work in the user's language.** Ask only for what blocks the next meaningful step, and ask for missing essentials together.
+11. **Check the ECharts dependency.** When a dashboard uses `volkovlabs-echarts-panel` (Business Charts / Apache ECharts), connected `check`, `stage` and `promote` verify its presence on the destination. If missing or unverified, follow `docs/plugin-setup.md` and give the user installation instructions. Offline/file-only work must mark installation pending and include the guide. Never treat permission errors as proof of absence, install an npm package as a substitute, or claim installation without verifying the running server.
 
 #### Useful API facts
 
@@ -106,6 +109,10 @@ You need Node.js 22+. There are no packages to install. If you cannot run comman
 
 ### Validation coverage
 
+#### ECharts installation
+
+Connected `check` verifies the ECharts Grafana panel plugin if the dashboard uses it. `stage` and `promote` recheck the destination before writing. Offline checks record plugin installation as pending and print setup guidance. Presence does not prove version compatibility or browser rendering. See [plugin setup](plugin-setup.md).
+
 #### Custom panel code
 
 `node tools/check_panels.mjs <dashboard.json> <samples.json>` visits nested row panels. It supports `volkovlabs-echarts-panel` via `options.getOption`, and `marcusolsson-dynamictext-panel` via `options.afterRender` plus a limited template field check. Every supported panel needs explicit sample keys; columns must be equal-length arrays. Missing mappings/keys, duplicate IDs, invalid model shapes and runtime exceptions fail.
@@ -127,6 +134,52 @@ The checker executes SQL, not a static safety analysis. Use intended read querie
 #### Evidence
 
 `workflow check` records outcomes against the candidate hash. Changed candidates need revalidation. With SQL and `--offline` or no cases, SQL stays pending even if local checks complete; staging refuses. After staging, changed content requires a new preview/review. Record actual commands/results in `work/HANDOFF.md`, separating local code checks, live SQL and visual inspection. Without execution tools, provide commands and mark results pending.
+
+---
+
+## FILE: docs/plugin-setup.md
+
+### ECharts plugin setup
+
+Grafana's **Business Charts / Apache ECharts** panel has plugin ID `volkovlabs-echarts-panel`. Installing the `echarts` npm package on your workstation does not install this Grafana panel.
+
+#### Check the destination
+
+```sh
+node tools/workflow.mjs plugins work/edited.json
+node tools/workflow.mjs plugins                     # prepared candidate
+node tools/workflow.mjs plugins work/edited.json --offline
+```
+
+The tool searches panels recursively, including collapsed rows. If no ECharts panel is used, no plugin request is made. Otherwise it reads `/api/plugins/volkovlabs-echarts-panel/settings` on the configured destination. It checks the plugin ID and panel type; it does not use the plugin list, which can omit plugins for restricted accounts. A panel's `enabled:false` is not an app-activation failure.
+
+Connected `check`, `stage` and `promote` run this check automatically. Missing plugins, denied access, connection failures and unexpected responses stop the command before a dashboard write. HTTP 404 can also mean an unavailable route/proxy: verify in the Grafana UI. HTTP 401/403 means unverified access, not proof of a missing plugin. Offline checks print setup guidance and record installation as pending; staging and promotion check the actual server again, so an old local result cannot bypass this requirement.
+
+The check confirms plugin presence, not version compatibility, successful browser loading or correct layout. Inspect the preview. Business Text and other plugin dependencies still need separate verification.
+
+#### Install through Grafana
+
+An administrator with plugin-install rights can open **Administration → Plugins and data → Plugins**, find **Business Charts**, and select **Install**. Menu labels depend on Grafana version. For Grafana Cloud, use the catalog/UI for the intended stack. Dashboard edit permission alone does not imply plugin-install permission.
+
+#### Install on a self-hosted server
+
+On the machine/container running the target Grafana, select a version compatible with that Grafana release, then run:
+
+```sh
+grafana cli plugins install volkovlabs-echarts-panel <compatible-version>
+```
+
+Replace `<compatible-version>` with the selected release. Older installations may expose `grafana-cli plugins install` instead. Use your deployment's configured home path/plugin directory and the appropriate operating-system account. Restart Grafana using the deployment's normal procedure, then rerun the plugin check. A CLI download alone is not evidence that the running server has loaded the plugin.
+
+For Docker or Kubernetes, declare the plugin in your image or deployment's plugin configuration and redeploy using your normal process, so it survives container replacement. Do not install it only on the workstation or in an unrelated container. Keep existing configured plugins when adding this one.
+
+This workflow provides installation instructions rather than remote installation or automatic server restarts: a service-account token may edit dashboards without being allowed to manage the server. When working files-only, deliver this guide alongside the importable JSON and mark server plugin verification pending.
+
+#### Official references
+
+- [Business Charts requirements and CLI installation](https://grafana.com/docs/plugins/volkovlabs-echarts-panel/latest/)
+- [Grafana plugin installation, including UI, Docker and Helm](https://grafana.com/docs/grafana/latest/administration/plugin-management/plugin-install/)
+- [Plugin catalog and restart guidance](https://grafana.com/grafana/plugins/volkovlabs-echarts-panel/)
 
 ---
 
@@ -179,6 +232,8 @@ A service account is often granted rights on single dashboards rather than on th
 - Set `PREVIEW_FOLDER_UID` to a folder where the account may create dashboards when it can't write to the live folder.
 
 #### Preview and promotion
+
+If the candidate uses ECharts, connected `check`, `stage` and `promote` verify the Business Charts plugin on this destination before proceeding. Use `node tools/workflow.mjs plugins work/edited.json` for an early read-only check. If missing or unverified, the command prints installation guidance; follow [plugin setup](plugin-setup.md), then rerun. Plugin management may require an administrator even when dashboard writes are allowed.
 
 Create a remote preview when authorized by the task/session:
 
@@ -309,6 +364,7 @@ Never include a token. Configure `.env` locally for connected execution.
 - Data contracts / assumptions still relevant:
 - Checks actually run (command, outcome, time, evidence path):
 - Pending or unsupported checks:
+- ECharts plugin installation on destination: installed / pending / not applicable; setup instructions supplied if needed:
 - Preview UID / URL / version, if created:
 - User authorization for reviewed result (message/context; no fabricated approval):
 - Current state: prepared / checked / previewed / promoted / discarded / blocked
@@ -329,6 +385,14 @@ import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { ROOT, Client, config, readJson, writeJson, model, panels, hash, summary } from './common.mjs';
 
+const ECHARTS = 'volkovlabs-echarts-panel';
+const ECHARTS_HELP = `Install Business Charts (Apache ECharts), plugin ID ${ECHARTS}, on the target Grafana instance.
+UI: Administration > Plugins and data > Plugins > Business Charts > Install (requires plugin-install rights).
+Self-hosted server: grafana cli plugins install ${ECHARTS} <compatible-version>
+Choose a plugin version compatible with your Grafana version; restart Grafana using your deployment's normal procedure.
+Grafana Cloud: use the plugin catalog/UI. See docs/plugin-setup.md for deployment-specific steps.
+Rerun plugins/check after installation. A local npm package does not install the Grafana plugin.`;
+
 export class Workflow {
   constructor({ root = ROOT, client = new Client(), log = console.log } = {}) {
     this.root = root; this.client = client; this.log = log;
@@ -336,6 +400,29 @@ export class Workflow {
   }
   load() { if (!existsSync(this.path)) throw new Error('No candidate. Run prepare first.'); return readJson(this.path); }
   save(c) { writeJson(this.path, c); }
+  async plugins(dashboard, offline = false) {
+    if (![...panels(model(dashboard))].some(p => p.type === ECHARTS)) {
+      this.log('ECharts plugin: not required by this dashboard.');
+      return 'not-applicable';
+    }
+    if (offline) {
+      this.log('ECharts plugin: pending (offline; server installation was not checked).\n' + ECHARTS_HELP);
+      return 'pending';
+    }
+    let plugin;
+    try { plugin = await this.client.api('GET', `/api/plugins/${ECHARTS}/settings`); }
+    catch (error) {
+      const reason = error.status === 404 ? 'missing or endpoint unavailable (HTTP 404)'
+        : Number.isInteger(error.status) ? `unverified (HTTP ${error.status})` : 'unverified (connection/configuration error)';
+      throw new Error(`ECharts plugin: ${reason}. No dashboard write was made by this check.\n${ECHARTS_HELP}\nFor permission/network errors, resolve access before assuming the plugin is missing.`);
+    }
+    // Panel plugins can report enabled:false by default; that flag applies to app activation.
+    if (plugin?.id !== ECHARTS || plugin.type !== 'panel') {
+      throw new Error('ECharts plugin: unexpected settings response; installation is unverified.\n' + ECHARTS_HELP);
+    }
+    this.log('ECharts plugin: installed; verify version compatibility and rendering in the preview.');
+    return 'installed';
+  }
   async fetch(uid) {
     if (!uid) throw new Error('Supply a live UID.');
     const full = await this.client.get(uid); model(full);
@@ -360,6 +447,7 @@ export class Workflow {
     // Revalidation is allowed after manual JSON edits, but a published preview must be recreated.
     if (c.preview && hash(c.dashboard) !== c.candidateHash) throw new Error('Candidate changed after staging; discard the preview and prepare again.');
     model(c.dashboard);
+    const echarts = await this.plugins(c.dashboard, offline);
     const run = (script, args) => {
       const r = spawnSync(process.execPath, [resolve(this.root, 'tools', script), ...args], { encoding: 'utf8', timeout: 300000, windowsHide: true });
       if (r.stdout) this.log(r.stdout.trimEnd()); if (r.stderr) this.log(r.stderr.trimEnd());
@@ -376,7 +464,7 @@ export class Workflow {
     }
     if (hash(this.load().dashboard) !== checkedHash) throw new Error('Candidate changed during validation. Rerun checks on immutable content.');
     c.candidateHash = hash(c.dashboard);
-    c.validation = { hash: c.candidateHash, panelJS: jsOk ? 'passed' : 'failed', sql, sqlSource, at: new Date().toISOString() };
+    c.validation = { hash: c.candidateHash, panelJS: jsOk ? 'passed' : 'failed', sql, sqlSource, echarts, at: new Date().toISOString() };
     this.save(c);
     this.log(`Validation: panelJS=${c.validation.panelJS}; SQL=${sql}`);
     if (!jsOk || sql === 'failed') throw new Error('Validation failed. Fix candidate or fixtures and rerun check.');
@@ -402,6 +490,7 @@ export class Workflow {
     const c = this.load(); this.valid(c);
     if (c.preview) throw new Error('Preview already exists; use status.');
     const { full, identity } = await this.binding(c);
+    await this.plugins(c.dashboard);
     const uid = `${c.base.uid.slice(0, 20)}-pv-${randomBytes(6).toString('hex')}`;
     if (!uid || uid === c.base.uid) throw new Error('Preview UID must differ from live.');
     const pv = structuredClone(c.dashboard);
@@ -434,6 +523,7 @@ export class Workflow {
     if (c.promotionPending) throw new Error('A promotion response is unresolved. Inspect live state before reconciling or retrying.');
     await this.preview(c);
     const { full } = await this.binding(c);
+    await this.plugins(c.dashboard);
     const backup = resolve(this.root, 'backups', `${c.base.uid}-v${full.dashboard.version}-${Date.now()}.json`);
     // UID is a server identifier, not a filesystem path.
     if (!/^[\w-]+$/.test(c.base.uid)) throw new Error('UID contains unsupported characters.');
@@ -466,6 +556,7 @@ export class Workflow {
 
 const HELP = `Run from this folder; file arguments resolve from the current directory.
 node tools/workflow.mjs inspect <dashboard.json>
+node tools/workflow.mjs plugins [dashboard.json] [--offline] # candidate if file omitted; check ECharts or show setup
 node tools/workflow.mjs fetch <live-uid>                 # read-only network -> work/base.json
 node tools/workflow.mjs prepare <base.json> <edited.json> [note]
 node tools/workflow.mjs check <samples.json> [--cases <cases.json>] [--offline]
@@ -483,6 +574,12 @@ export async function main(args = process.argv.slice(2)) {
     console.log(JSON.stringify({ uid: d.uid, title: d.title, version: d.version, panels: [...panels(d)].map(p => ({ id: p.id, title: p.title, type: p.type, targets: (p.targets || []).map(t => t.refId) })) }, null, 2)); return;
   }
   if (cmd === 'fetch' && rest.length === 1) return wf.fetch(rest[0]);
+  if (cmd === 'plugins') {
+    const offline = rest.at(-1) === '--offline';
+    if (offline) rest.pop();
+    if (rest.length > 1 || rest.some(arg => arg.startsWith('--'))) throw new Error('Use plugins [dashboard.json] [--offline].');
+    return wf.plugins(rest.length ? model(readJson(rest[0])) : wf.load().dashboard, offline);
+  }
   if (cmd === 'prepare' && [2, 3].includes(rest.length)) return wf.prepare(...rest);
   if (cmd === 'check') {
     const sample = rest.shift(); let cases; let offline = false;
@@ -577,7 +674,11 @@ export class Client {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     // Do not echo response bodies: query errors may contain private SQL or data.
-    if (!res.ok) throw new Error(`Grafana ${method} ${path}: HTTP ${res.status}; inspect details locally.`);
+    if (!res.ok) {
+      const error = new Error(`Grafana ${method} ${path}: HTTP ${res.status}; inspect details locally.`);
+      error.status = res.status;
+      throw error;
+    }
     const raw = await res.text();
     return raw ? JSON.parse(raw) : {};
   }

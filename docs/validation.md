@@ -1,5 +1,9 @@
 # Validation coverage
 
+## ECharts installation
+
+Connected `check` verifies the ECharts Grafana panel plugin if the dashboard uses it. `stage` and `promote` recheck the destination before writing. Offline checks record plugin installation as pending and print setup guidance. Presence does not prove version compatibility or browser rendering. See [plugin setup](plugin-setup.md).
+
 ## Custom panel code
 
 `node tools/check_panels.mjs <dashboard.json> <samples.json>` visits nested row panels. It supports `volkovlabs-echarts-panel` via `options.getOption`, and `marcusolsson-dynamictext-panel` via `options.afterRender` plus a limited template field check. Every supported panel needs explicit sample keys; columns must be equal-length arrays. Missing mappings/keys, duplicate IDs, invalid model shapes and runtime exceptions fail.

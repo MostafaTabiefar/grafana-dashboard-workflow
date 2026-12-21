@@ -34,6 +34,7 @@ Nothing is ever saved straight to the live dashboard. `promote` refuses when the
 |---|---|
 | `tools/workflow.mjs` | Always: the only way to prepare, check, stage, promote or discard. `node tools/workflow.mjs --help` |
 | `docs/validation.md` | Before writing SQL cases or samples, or interpreting checker results |
+| `docs/plugin-setup.md` | Before using ECharts panels: check installation or provide setup instructions |
 | `docs/connected-workflow.md` | Before any server call: configuration, authorization boundary, failure recovery |
 | `docs/data-contracts.md` | Before changing SQL, aliases, units or custom panel code |
 | `templates/REQUEST.md` | The user's request is missing essentials |
@@ -47,6 +48,7 @@ Nothing is ever saved straight to the live dashboard. `promote` refuses when the
 
 ```bash
 node tools/workflow.mjs inspect <dashboard.json>                    # panels, ids, types, refIds (nested rows included)
+node tools/workflow.mjs plugins [dashboard.json] [--offline]        # check ECharts installation; candidate if no file
 node tools/workflow.mjs fetch <live-uid>                            # read-only -> work/base.json
 node tools/workflow.mjs prepare <base.json> <edited.json> "note"    # local candidate + diff
 node tools/workflow.mjs check <samples.json> [--cases <cases.json>] [--offline]
@@ -82,6 +84,7 @@ You need Node.js 22+. There are no packages to install. If you cannot run comman
 8. **Never bypass a guard.** On a stale base, changed preview, failed check or version conflict: fetch the new base, reapply the edit, validate again and prepare a new review. Never force.
 9. **Secrets and private data stay local.** The token lives in `.env` or the environment: never print, log, commit or paste it into a chat. `work/` and `backups/` hold real dashboard JSON with queries and user names; they are git-ignored. Examples, samples and screenshots that get shared are synthetic.
 10. **Work in the user's language.** Ask only for what blocks the next meaningful step, and ask for missing essentials together.
+11. **Check the ECharts dependency.** When a dashboard uses `volkovlabs-echarts-panel` (Business Charts / Apache ECharts), connected `check`, `stage` and `promote` verify its presence on the destination. If missing or unverified, follow `docs/plugin-setup.md` and give the user installation instructions. Offline/file-only work must mark installation pending and include the guide. Never treat permission errors as proof of absence, install an npm package as a substitute, or claim installation without verifying the running server.
 
 #### Useful API facts
 
@@ -106,6 +109,10 @@ You need Node.js 22+. There are no packages to install. If you cannot run comman
 
 ### Validation coverage
 
+#### ECharts installation
+
+Connected `check` verifies the ECharts Grafana panel plugin if the dashboard uses it. `stage` and `promote` recheck the destination before writing. Offline checks record plugin installation as pending and print setup guidance. Presence does not prove version compatibility or browser rendering. See [plugin setup](plugin-setup.md).
+
 #### Custom panel code
 
 `node tools/check_panels.mjs <dashboard.json> <samples.json>` visits nested row panels. It supports `volkovlabs-echarts-panel` via `options.getOption`, and `marcusolsson-dynamictext-panel` via `options.afterRender` plus a limited template field check. Every supported panel needs explicit sample keys; columns must be equal-length arrays. Missing mappings/keys, duplicate IDs, invalid model shapes and runtime exceptions fail.
@@ -127,6 +134,52 @@ The checker executes SQL, not a static safety analysis. Use intended read querie
 #### Evidence
 
 `workflow check` records outcomes against the candidate hash. Changed candidates need revalidation. With SQL and `--offline` or no cases, SQL stays pending even if local checks complete; staging refuses. After staging, changed content requires a new preview/review. Record actual commands/results in `work/HANDOFF.md`, separating local code checks, live SQL and visual inspection. Without execution tools, provide commands and mark results pending.
+
+---
+
+## FILE: docs/plugin-setup.md
+
+### ECharts plugin setup
+
+Grafana's **Business Charts / Apache ECharts** panel has plugin ID `volkovlabs-echarts-panel`. Installing the `echarts` npm package on your workstation does not install this Grafana panel.
+
+#### Check the destination
+
+```sh
+node tools/workflow.mjs plugins work/edited.json
+node tools/workflow.mjs plugins                     # prepared candidate
+node tools/workflow.mjs plugins work/edited.json --offline
+```
+
+The tool searches panels recursively, including collapsed rows. If no ECharts panel is used, no plugin request is made. Otherwise it reads `/api/plugins/volkovlabs-echarts-panel/settings` on the configured destination. It checks the plugin ID and panel type; it does not use the plugin list, which can omit plugins for restricted accounts. A panel's `enabled:false` is not an app-activation failure.
+
+Connected `check`, `stage` and `promote` run this check automatically. Missing plugins, denied access, connection failures and unexpected responses stop the command before a dashboard write. HTTP 404 can also mean an unavailable route/proxy: verify in the Grafana UI. HTTP 401/403 means unverified access, not proof of a missing plugin. Offline checks print setup guidance and record installation as pending; staging and promotion check the actual server again, so an old local result cannot bypass this requirement.
+
+The check confirms plugin presence, not version compatibility, successful browser loading or correct layout. Inspect the preview. Business Text and other plugin dependencies still need separate verification.
+
+#### Install through Grafana
+
+An administrator with plugin-install rights can open **Administration → Plugins and data → Plugins**, find **Business Charts**, and select **Install**. Menu labels depend on Grafana version. For Grafana Cloud, use the catalog/UI for the intended stack. Dashboard edit permission alone does not imply plugin-install permission.
+
+#### Install on a self-hosted server
+
+On the machine/container running the target Grafana, select a version compatible with that Grafana release, then run:
+
+```sh
+grafana cli plugins install volkovlabs-echarts-panel <compatible-version>
+```
+
+Replace `<compatible-version>` with the selected release. Older installations may expose `grafana-cli plugins install` instead. Use your deployment's configured home path/plugin directory and the appropriate operating-system account. Restart Grafana using the deployment's normal procedure, then rerun the plugin check. A CLI download alone is not evidence that the running server has loaded the plugin.
+
+For Docker or Kubernetes, declare the plugin in your image or deployment's plugin configuration and redeploy using your normal process, so it survives container replacement. Do not install it only on the workstation or in an unrelated container. Keep existing configured plugins when adding this one.
+
+This workflow provides installation instructions rather than remote installation or automatic server restarts: a service-account token may edit dashboards without being allowed to manage the server. When working files-only, deliver this guide alongside the importable JSON and mark server plugin verification pending.
+
+#### Official references
+
+- [Business Charts requirements and CLI installation](https://grafana.com/docs/plugins/volkovlabs-echarts-panel/latest/)
+- [Grafana plugin installation, including UI, Docker and Helm](https://grafana.com/docs/grafana/latest/administration/plugin-management/plugin-install/)
+- [Plugin catalog and restart guidance](https://grafana.com/grafana/plugins/volkovlabs-echarts-panel/)
 
 ---
 
@@ -179,6 +232,8 @@ A service account is often granted rights on single dashboards rather than on th
 - Set `PREVIEW_FOLDER_UID` to a folder where the account may create dashboards when it can't write to the live folder.
 
 #### Preview and promotion
+
+If the candidate uses ECharts, connected `check`, `stage` and `promote` verify the Business Charts plugin on this destination before proceeding. Use `node tools/workflow.mjs plugins work/edited.json` for an early read-only check. If missing or unverified, the command prints installation guidance; follow [plugin setup](plugin-setup.md), then rerun. Plugin management may require an administrator even when dashboard writes are allowed.
 
 Create a remote preview when authorized by the task/session:
 
@@ -309,6 +364,7 @@ Never include a token. Configure `.env` locally for connected execution.
 - Data contracts / assumptions still relevant:
 - Checks actually run (command, outcome, time, evidence path):
 - Pending or unsupported checks:
+- ECharts plugin installation on destination: installed / pending / not applicable; setup instructions supplied if needed:
 - Preview UID / URL / version, if created:
 - User authorization for reviewed result (message/context; no fabricated approval):
 - Current state: prepared / checked / previewed / promoted / discarded / blocked

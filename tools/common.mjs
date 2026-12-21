@@ -57,7 +57,11 @@ export class Client {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     // Do not echo response bodies: query errors may contain private SQL or data.
-    if (!res.ok) throw new Error(`Grafana ${method} ${path}: HTTP ${res.status}; inspect details locally.`);
+    if (!res.ok) {
+      const error = new Error(`Grafana ${method} ${path}: HTTP ${res.status}; inspect details locally.`);
+      error.status = res.status;
+      throw error;
+    }
     const raw = await res.text();
     return raw ? JSON.parse(raw) : {};
   }

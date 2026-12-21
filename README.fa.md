@@ -9,7 +9,7 @@
 [![Grafana](https://img.shields.io/badge/Grafana-HTTP%20API-F46800?logo=grafana&logoColor=white)](https://grafana.com/docs/grafana/latest/developers/http_api/dashboard/)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B%2C%20no%20dependencies-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![AGENTS.md](https://img.shields.io/badge/AGENTS.md-Claude%20%C2%B7%20Codex%20%C2%B7%20Gemini%20%C2%B7%20Cursor%20%C2%B7%20Copilot-6E56CF)](docs/working-with-ai.md)
-[![Tests](https://img.shields.io/badge/tests-24%20passing-2EA44F)](tests/workflow.test.mjs)
+[![Tests](https://img.shields.io/badge/tests-30%20passing-2EA44F)](tests/workflow.test.mjs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [English](README.md) · **فارسی**
@@ -67,6 +67,8 @@ node tools/export_candidate.mjs work/candidate.json work/dashboard.import.json
 تنها پیش‌نیاز **Node.js 22 یا جدیدتر** است و هیچ پکیجی لازم نیست. نمونه‌ها ساختگی‌اند. فایل‌های خصوصی (`work/`، `backups/` و `.env`) در gitignore هستند.
 
 ## کار با سرور
+
+**پیش‌نیاز ECharts:** اگر داشبورد از پلاگین `volkovlabs-echarts-panel` (Business Charts) استفاده کند، دستورهای آنلاین `check`، `stage` و `promote` نصب بودن آن را روی سرور مقصد بررسی می‌کنند. اگر موجود یا قابل بررسی نباشد، دستور متوقف می‌شود و راهنمای نصب نمایش داده می‌شود. برای بررسی زودتر، `node tools/workflow.mjs plugins work/edited.json` را اجرا کنید. در حالت آفلاین، وضعیت نصب بررسی‌نشده می‌ماند. [راهنمای نصب](docs/plugin-setup.md) شامل روش رابط کاربری، CLI و کانتینر است.
 
 <div dir="ltr">
 

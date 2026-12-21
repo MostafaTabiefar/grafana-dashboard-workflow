@@ -31,6 +31,8 @@ A service account is often granted rights on single dashboards rather than on th
 
 ## Preview and promotion
 
+If the candidate uses ECharts, connected `check`, `stage` and `promote` verify the Business Charts plugin on this destination before proceeding. Use `node tools/workflow.mjs plugins work/edited.json` for an early read-only check. If missing or unverified, the command prints installation guidance; follow [plugin setup](plugin-setup.md), then rerun. Plugin management may require an administrator even when dashboard writes are allowed.
+
 Create a remote preview when authorized by the task/session:
 
 ```sh

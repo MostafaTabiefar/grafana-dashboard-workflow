@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { ROOT } from './common.mjs';
 
 const NAME = 'Grafana dashboard workflow';
-const LITE = ['AGENTS.md', 'docs/validation.md', 'docs/data-contracts.md', 'docs/connected-workflow.md',
+const LITE = ['AGENTS.md', 'docs/validation.md', 'docs/plugin-setup.md', 'docs/data-contracts.md', 'docs/connected-workflow.md',
   'docs/schema-v2-and-tabs.md', 'templates/REQUEST.md', 'templates/HANDOFF.md'];
 const FULL_EXTRA = ['tools/workflow.mjs', 'tools/common.mjs', 'tools/check_panels.mjs', 'tools/validate_sql.mjs',
   'tools/export_candidate.mjs', 'tools/split.mjs', '.env.example', 'examples/dashboard.example.json', 'examples/edited.example.json',

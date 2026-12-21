@@ -5,6 +5,14 @@ import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { ROOT, Client, config, readJson, writeJson, model, panels, hash, summary } from './common.mjs';
 
+const ECHARTS = 'volkovlabs-echarts-panel';
+const ECHARTS_HELP = `Install Business Charts (Apache ECharts), plugin ID ${ECHARTS}, on the target Grafana instance.
+UI: Administration > Plugins and data > Plugins > Business Charts > Install (requires plugin-install rights).
+Self-hosted server: grafana cli plugins install ${ECHARTS} <compatible-version>
+Choose a plugin version compatible with your Grafana version; restart Grafana using your deployment's normal procedure.
+Grafana Cloud: use the plugin catalog/UI. See docs/plugin-setup.md for deployment-specific steps.
+Rerun plugins/check after installation. A local npm package does not install the Grafana plugin.`;
+
 export class Workflow {
   constructor({ root = ROOT, client = new Client(), log = console.log } = {}) {
     this.root = root; this.client = client; this.log = log;
@@ -12,6 +20,29 @@ export class Workflow {
   }
   load() { if (!existsSync(this.path)) throw new Error('No candidate. Run prepare first.'); return readJson(this.path); }
   save(c) { writeJson(this.path, c); }
+  async plugins(dashboard, offline = false) {
+    if (![...panels(model(dashboard))].some(p => p.type === ECHARTS)) {
+      this.log('ECharts plugin: not required by this dashboard.');
+      return 'not-applicable';
+    }
+    if (offline) {
+      this.log('ECharts plugin: pending (offline; server installation was not checked).\n' + ECHARTS_HELP);
+      return 'pending';
+    }
+    let plugin;
+    try { plugin = await this.client.api('GET', `/api/plugins/${ECHARTS}/settings`); }
+    catch (error) {
+      const reason = error.status === 404 ? 'missing or endpoint unavailable (HTTP 404)'
+        : Number.isInteger(error.status) ? `unverified (HTTP ${error.status})` : 'unverified (connection/configuration error)';
+      throw new Error(`ECharts plugin: ${reason}. No dashboard write was made by this check.\n${ECHARTS_HELP}\nFor permission/network errors, resolve access before assuming the plugin is missing.`);
+    }
+    // Panel plugins can report enabled:false by default; that flag applies to app activation.
+    if (plugin?.id !== ECHARTS || plugin.type !== 'panel') {
+      throw new Error('ECharts plugin: unexpected settings response; installation is unverified.\n' + ECHARTS_HELP);
+    }
+    this.log('ECharts plugin: installed; verify version compatibility and rendering in the preview.');
+    return 'installed';
+  }
   async fetch(uid) {
     if (!uid) throw new Error('Supply a live UID.');
     const full = await this.client.get(uid); model(full);
@@ -36,6 +67,7 @@ export class Workflow {
     // Revalidation is allowed after manual JSON edits, but a published preview must be recreated.
     if (c.preview && hash(c.dashboard) !== c.candidateHash) throw new Error('Candidate changed after staging; discard the preview and prepare again.');
     model(c.dashboard);
+    const echarts = await this.plugins(c.dashboard, offline);
     const run = (script, args) => {
       const r = spawnSync(process.execPath, [resolve(this.root, 'tools', script), ...args], { encoding: 'utf8', timeout: 300000, windowsHide: true });
       if (r.stdout) this.log(r.stdout.trimEnd()); if (r.stderr) this.log(r.stderr.trimEnd());
@@ -52,7 +84,7 @@ export class Workflow {
     }
     if (hash(this.load().dashboard) !== checkedHash) throw new Error('Candidate changed during validation. Rerun checks on immutable content.');
     c.candidateHash = hash(c.dashboard);
-    c.validation = { hash: c.candidateHash, panelJS: jsOk ? 'passed' : 'failed', sql, sqlSource, at: new Date().toISOString() };
+    c.validation = { hash: c.candidateHash, panelJS: jsOk ? 'passed' : 'failed', sql, sqlSource, echarts, at: new Date().toISOString() };
     this.save(c);
     this.log(`Validation: panelJS=${c.validation.panelJS}; SQL=${sql}`);
     if (!jsOk || sql === 'failed') throw new Error('Validation failed. Fix candidate or fixtures and rerun check.');
@@ -78,6 +110,7 @@ export class Workflow {
     const c = this.load(); this.valid(c);
     if (c.preview) throw new Error('Preview already exists; use status.');
     const { full, identity } = await this.binding(c);
+    await this.plugins(c.dashboard);
     const uid = `${c.base.uid.slice(0, 20)}-pv-${randomBytes(6).toString('hex')}`;
     if (!uid || uid === c.base.uid) throw new Error('Preview UID must differ from live.');
     const pv = structuredClone(c.dashboard);
@@ -110,6 +143,7 @@ export class Workflow {
     if (c.promotionPending) throw new Error('A promotion response is unresolved. Inspect live state before reconciling or retrying.');
     await this.preview(c);
     const { full } = await this.binding(c);
+    await this.plugins(c.dashboard);
     const backup = resolve(this.root, 'backups', `${c.base.uid}-v${full.dashboard.version}-${Date.now()}.json`);
     // UID is a server identifier, not a filesystem path.
     if (!/^[\w-]+$/.test(c.base.uid)) throw new Error('UID contains unsupported characters.');
@@ -142,6 +176,7 @@ export class Workflow {
 
 const HELP = `Run from this folder; file arguments resolve from the current directory.
 node tools/workflow.mjs inspect <dashboard.json>
+node tools/workflow.mjs plugins [dashboard.json] [--offline] # candidate if file omitted; check ECharts or show setup
 node tools/workflow.mjs fetch <live-uid>                 # read-only network -> work/base.json
 node tools/workflow.mjs prepare <base.json> <edited.json> [note]
 node tools/workflow.mjs check <samples.json> [--cases <cases.json>] [--offline]
@@ -159,6 +194,12 @@ export async function main(args = process.argv.slice(2)) {
     console.log(JSON.stringify({ uid: d.uid, title: d.title, version: d.version, panels: [...panels(d)].map(p => ({ id: p.id, title: p.title, type: p.type, targets: (p.targets || []).map(t => t.refId) })) }, null, 2)); return;
   }
   if (cmd === 'fetch' && rest.length === 1) return wf.fetch(rest[0]);
+  if (cmd === 'plugins') {
+    const offline = rest.at(-1) === '--offline';
+    if (offline) rest.pop();
+    if (rest.length > 1 || rest.some(arg => arg.startsWith('--'))) throw new Error('Use plugins [dashboard.json] [--offline].');
+    return wf.plugins(rest.length ? model(readJson(rest[0])) : wf.load().dashboard, offline);
+  }
   if (cmd === 'prepare' && [2, 3].includes(rest.length)) return wf.prepare(...rest);
   if (cmd === 'check') {
     const sample = rest.shift(); let cases; let offline = false;

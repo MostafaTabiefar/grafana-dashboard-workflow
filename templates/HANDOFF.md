@@ -8,6 +8,7 @@
 - Data contracts / assumptions still relevant:
 - Checks actually run (command, outcome, time, evidence path):
 - Pending or unsupported checks:
+- ECharts plugin installation on destination: installed / pending / not applicable; setup instructions supplied if needed:
 - Preview UID / URL / version, if created:
 - User authorization for reviewed result (message/context; no fabricated approval):
 - Current state: prepared / checked / previewed / promoted / discarded / blocked

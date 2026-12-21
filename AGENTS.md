@@ -18,6 +18,7 @@ Nothing is ever saved straight to the live dashboard. `promote` refuses when the
 |---|---|
 | `tools/workflow.mjs` | Always: the only way to prepare, check, stage, promote or discard. `node tools/workflow.mjs --help` |
 | `docs/validation.md` | Before writing SQL cases or samples, or interpreting checker results |
+| `docs/plugin-setup.md` | Before using ECharts panels: check installation or provide setup instructions |
 | `docs/connected-workflow.md` | Before any server call: configuration, authorization boundary, failure recovery |
 | `docs/data-contracts.md` | Before changing SQL, aliases, units or custom panel code |
 | `templates/REQUEST.md` | The user's request is missing essentials |
@@ -31,6 +32,7 @@ Nothing is ever saved straight to the live dashboard. `promote` refuses when the
 
 ```bash
 node tools/workflow.mjs inspect <dashboard.json>                    # panels, ids, types, refIds (nested rows included)
+node tools/workflow.mjs plugins [dashboard.json] [--offline]        # check ECharts installation; candidate if no file
 node tools/workflow.mjs fetch <live-uid>                            # read-only -> work/base.json
 node tools/workflow.mjs prepare <base.json> <edited.json> "note"    # local candidate + diff
 node tools/workflow.mjs check <samples.json> [--cases <cases.json>] [--offline]
@@ -66,6 +68,7 @@ You need Node.js 22+. There are no packages to install. If you cannot run comman
 8. **Never bypass a guard.** On a stale base, changed preview, failed check or version conflict: fetch the new base, reapply the edit, validate again and prepare a new review. Never force.
 9. **Secrets and private data stay local.** The token lives in `.env` or the environment: never print, log, commit or paste it into a chat. `work/` and `backups/` hold real dashboard JSON with queries and user names; they are git-ignored. Examples, samples and screenshots that get shared are synthetic.
 10. **Work in the user's language.** Ask only for what blocks the next meaningful step, and ask for missing essentials together.
+11. **Check the ECharts dependency.** When a dashboard uses `volkovlabs-echarts-panel` (Business Charts / Apache ECharts), connected `check`, `stage` and `promote` verify its presence on the destination. If missing or unverified, follow `docs/plugin-setup.md` and give the user installation instructions. Offline/file-only work must mark installation pending and include the guide. Never treat permission errors as proof of absence, install an npm package as a substitute, or claim installation without verifying the running server.
 
 ## Useful API facts
 

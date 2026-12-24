@@ -186,6 +186,14 @@ grafana-dashboard-workflow/
 Ideas, bug reports and improvements are welcome. Open an issue or send a pull request. Run
 `node --test tests/*.test.mjs` before sending a change.
 
+## Install the agent skill
+
+```bash
+npx skills add MostafaTabiefar/grafana-dashboard-workflow
+```
+
+This adds the skill to Claude Code, Codex, Cursor, Gemini CLI or another agent through the open [skills CLI](https://skills.sh). The skill uses this repository's tools and docs, so also clone the repository (`git clone https://github.com/MostafaTabiefar/grafana-dashboard-workflow`) and open your agent in that folder.
+
 ## License
 
 Released under the [MIT License](LICENSE).
